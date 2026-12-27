@@ -28,9 +28,107 @@ class DotTailor extends StatelessWidget {
 class AuthGate extends StatefulWidget {const AuthGate({super.key});@override State<AuthGate> createState()=>_AuthGateState();}
 class _AuthGateState extends State<AuthGate>{StreamSubscription<AuthState>? sub;Session? session;@override void initState(){super.initState();session=api.auth.currentSession;sub=api.auth.onAuthStateChange.listen((e){if(mounted)setState(()=>session=e.session);});}@override void dispose(){sub?.cancel();super.dispose();}@override Widget build(BuildContext context)=>session==null?const Login():const ShopGate();}
 class Login extends StatefulWidget{const Login({super.key});@override State<Login> createState()=>_LoginState();}
-class _LoginState extends State<Login>{final phone=TextEditingController(text:'+93'),password=TextEditingController();bool busy=false,register=false;String error='';@override void dispose(){phone.dispose();password.dispose();super.dispose();}
- Future<void> submit() async {final p=phone.text.replaceAll(RegExp(r'\s+'),'');if(!RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(p)||password.text.length<10){setState(()=>error='Enter an international phone number and a password of at least 10 characters.');return;}setState((){busy=true;error='';});try{if(register){final result=await api.auth.signUp(phone:p,password:password.text);if(result.session==null&&mounted)setState(()=>error='No session received. Check phone authentication settings.');}else{await api.auth.signInWithPassword(phone:p,password:password.text);}}catch(e){if(mounted)setState(()=>error='Authentication failed: $e');}finally{if(mounted)setState(()=>busy=false);}}
- @override Widget build(BuildContext context)=>Scaffold(body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:440),child:ListView(shrinkWrap:true,padding:const EdgeInsets.all(24),children:[const DotTailorLogo(),Text(register?'Create your account':'Welcome to Dot Tailor',style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:8),const Text('Your tailoring business, organised.'),const SizedBox(height:24),TextField(controller:phone,keyboardType:TextInputType.phone,decoration:const InputDecoration(labelText:'Phone number with country code')),const SizedBox(height:12),TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'Password')),const SizedBox(height:12),if(error.isNotEmpty)Text(error,style:TextStyle(color:Theme.of(context).colorScheme.error)),FilledButton(onPressed:busy?null:submit,child:Text(busy?'Please wait…':register?'Register':'Sign in')),TextButton(onPressed:busy?null:()=>setState((){register=!register;error='';}),child:Text(register?'Already registered? Sign in':'Create an account')),const Text('Development build: phone numbers are not verified. Do not use real customer records before security and recovery testing.',style:TextStyle(fontSize:12))])))));}
+class _LoginState extends State<Login> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+  bool busy = false, register = false, showPassword = false;
+  String error = '', notice = '';
+
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit() async {
+    if (busy) return;
+    final address = email.text.trim();
+    final secret = password.text;
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(address) ||
+        (register ? secret.length < 10 : secret.isEmpty)) {
+      setState(() {
+        notice = '';
+        error = register
+            ? 'Enter a valid email and a password of at least 10 characters.'
+            : 'Enter your email and password.';
+      });
+      return;
+    }
+    setState(() { busy = true; error = ''; notice = ''; });
+    try {
+      if (register) {
+        final result = await api.auth.signUp(email: address, password: secret);
+        if (result.session == null && mounted) {
+          setState(() {
+            register = false;
+            password.clear();
+            notice = 'If registration is accepted, check your email for a confirmation link, then return here to sign in.';
+          });
+        }
+      } else {
+        await api.auth.signInWithPassword(email: address, password: secret);
+      }
+    } on AuthException catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => error = 'Unable to connect. Check your internet connection and try again.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 440),
+      child: AutofillGroup(child: ListView(
+        shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
+          const DotTailorLogo(),
+          const SizedBox(height: 24),
+          Text(register ? 'Create your account' : 'Welcome to Dot Tailor',
+              style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 8),
+          const Text('Your tailoring business, organised.'),
+          const SizedBox(height: 24),
+          TextField(
+            controller: email, enabled: !busy,
+            keyboardType: TextInputType.emailAddress,
+            textCapitalization: TextCapitalization.none,
+            autocorrect: false,
+            autofillHints: const [AutofillHints.email],
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(labelText: 'Email address', prefixIcon: Icon(Icons.email_outlined)),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: password, enabled: !busy, obscureText: !showPassword,
+            autocorrect: false, enableSuggestions: false,
+            autofillHints: register ? const [AutofillHints.newPassword] : const [AutofillHints.password],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => submit(),
+            decoration: InputDecoration(labelText: 'Password', prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(tooltip: showPassword ? 'Hide password' : 'Show password',
+                onPressed: () => setState(() => showPassword = !showPassword),
+                icon: Icon(showPassword ? Icons.visibility_off : Icons.visibility))),
+          ),
+          const SizedBox(height: 12),
+          if (error.isNotEmpty) Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (notice.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(notice))),
+          const SizedBox(height: 8),
+          FilledButton(onPressed: busy ? null : submit,
+              child: Text(busy ? 'Please wait…' : register ? 'Register' : 'Sign in')),
+          TextButton(onPressed: busy ? null : () => setState(() {
+            register = !register; error = ''; notice = ''; password.clear(); showPassword = false;
+          }), child: Text(register ? 'Already registered? Sign in' : 'Create an account')),
+          const SizedBox(height: 16),
+          const Text('Development pilot · Use fictional shop records only. Phone login and password recovery will be added after testing.',
+              style: TextStyle(fontSize: 12)),
+        ],
+      )),
+    ))),
+  );
+}
 class ShopGate extends StatefulWidget{const ShopGate({super.key});@override State<ShopGate> createState()=>_ShopGateState();}
 class _ShopGateState extends State<ShopGate>{List<RowData>? memberships;String? selected,error;bool busy=false;@override void initState(){super.initState();load();}Future<void> load() async{try{final uid=api.auth.currentUser!.id;final staff=rows(await api.from('shop_members').select('shop_id,role,display_name').eq('user_id',uid).eq('active',true));final workers=rows(await api.from('employees').select('shop_id,name').eq('user_id',uid).eq('active',true));final r=<RowData>[];for(final member in [...staff,...workers.where((w)=>!staff.any((m)=>m['shop_id']==w['shop_id'])).map((w)=>{...w,'role':'employee'})]){final shopData=await api.from('shops').select('name,currency,unit').eq('id',member['shop_id']).maybeSingle();if(shopData!=null)r.add({...member,'name':member['name']??(val(member,'display_name').isNotEmpty?member['display_name']:member['role']),'shops':shopData});}if(mounted)setState((){memberships=r;selected=r.length==1?r.first['shop_id'] as String:null;error=null;});}catch(e){if(mounted)setState(()=>error='$e');}}
  Future<void> setup(bool join) async{final d=await editFields(context,join?'Join a shop':'Create your shop',join?[const Field('code','Invitation code')]:[const Field('shop','Shop name'),const Field('name','Your name'),const Field('currency','Currency','AFN'),const Field('unit','Measurement unit','in',['in','cm'])]);if(d==null)return;setState(()=>busy=true);try{if(join){await api.rpc('accept_invite',params:{'code':d['code']});await load();}else{final id=await api.rpc('v03_create_shop',params:{'n':d['shop'],'person':d['name'],'currency_code':d['currency']!.toUpperCase(),'measurement_unit':d['unit']});await load();if(mounted)setState(()=>selected=id.toString());}}catch(e){if(mounted)showError(context,e);}finally{if(mounted)setState(()=>busy=false);}}
