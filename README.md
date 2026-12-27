@@ -47,3 +47,7 @@ flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-d
 Use a dedicated Supabase development project. Review and test supabase/schema.sql against a fresh database before real data. Enable the phone/password provider with phone confirmation disabled for the unverified development pilot; never use the phone number as proof of ownership. Verify the actual provider configuration and secure recovery before launch. Native builds and hosted backend have not yet been verified.
 
 See docs/ROADMAP.md, docs/BRAND.md and the automated test workflow. The initial source implements one garment type and one assigned employee per order. Manager provisioning, translations, notifications, multi-item orders and release hardening remain outstanding.
+
+## v0.3 live development pilot
+
+Use the dedicated dot-tailors Supabase project. The GitHub Actions debug APK includes the project's public client URL and publishable key (not a server secret). Live schema and the original isolated CI bootstrap are different; do not apply the old schema.sql to the live project. See supabase/live-upgrades/mobile_pilot_v03_api.sql. The mobile pilot currently supports creating and progressing a single garment type/job per order; complex orders are summary-only. Phone provider settings and device sign-in require verification; use fictional records only. Employee pay and localisation are deferred. The teal/mint palette is applied; the original logo artwork is still pending.
