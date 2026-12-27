@@ -30,3 +30,20 @@ The dedicated Dot Tailor database must be separate from any existing projects. D
 No features are considered production-ready until they have been implemented, tested and documented.
 
 **One step forward. Dot by dot.**
+
+
+## Run the native development app
+
+Install Flutter stable and Android Studio, then generate native runners (preserve the checked-in application source and pubspec).
+
+```sh
+flutter create --platforms=android,ios --org com.dotbydot --project-name dot_tailor .
+flutter pub get
+flutter analyze
+flutter test
+flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_KEY=YOUR_PUBLISHABLE_KEY
+```
+
+Use a dedicated Supabase development project. Review and test supabase/schema.sql against a fresh database before real data. Enable the phone/password provider with phone confirmation disabled for the unverified development pilot; never use the phone number as proof of ownership. Verify the actual provider configuration and secure recovery before launch. Native builds and hosted backend have not yet been verified.
+
+See docs/ROADMAP.md, docs/BRAND.md and the automated test workflow. The initial source implements one garment type and one assigned employee per order. Manager provisioning, translations, notifications, multi-item orders and release hardening remain outstanding.
