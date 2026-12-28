@@ -32,10 +32,11 @@ const dotTeal = Color(0xff106e68);
 const dotMint = Color(0xff25d6b3);
 const dotPale = Color(0xffeaf5f2);
 
-ThemeData dotTheme(Brightness brightness) {
+ThemeData dotTheme(Brightness brightness,{bool rtl=false}) {
   final dark = brightness == Brightness.dark;
   final colors = ColorScheme.fromSeed(seedColor: dotTeal, brightness: brightness);
   final base = ThemeData(useMaterial3: true, colorScheme: colors);
+  final type = rtl ? base.textTheme.apply(fontSizeFactor:1.05) : base.textTheme;
   final outline = OutlineInputBorder(borderRadius: BorderRadius.circular(14),
     borderSide: BorderSide(color: colors.outlineVariant));
   return base.copyWith(
@@ -59,10 +60,13 @@ ThemeData dotTheme(Brightness brightness) {
       labelTextStyle: WidgetStatePropertyAll(base.textTheme.labelSmall?.copyWith(fontSize:11,fontWeight:FontWeight.w600)),
       backgroundColor: colors.surface, indicatorColor: dark ? colors.secondaryContainer : dotPale),
     dialogTheme: DialogThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))),
-    textTheme: base.textTheme.copyWith(
-      headlineMedium: base.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-      titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-      titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+    textTheme: type.copyWith(
+      headlineMedium: type.headlineMedium?.copyWith(fontWeight: FontWeight.w700,height:rtl?1.4:null),
+      titleLarge: type.titleLarge?.copyWith(fontWeight: FontWeight.w700,height:rtl?1.4:null),
+      titleMedium: type.titleMedium?.copyWith(fontWeight: FontWeight.w600,height:rtl?1.4:null),
+      bodyLarge: type.bodyLarge?.copyWith(height:rtl?1.5:null),
+      bodyMedium: type.bodyMedium?.copyWith(height:rtl?1.5:null),
+      bodySmall: type.bodySmall?.copyWith(height:rtl?1.5:null)),
   );
 }
 
@@ -76,7 +80,7 @@ class DotTailor extends StatelessWidget {
    localizationsDelegates: GlobalMaterialLocalizations.delegates,
    builder: (context,child)=>Directionality(textDirection:lang=='en'?TextDirection.ltr:TextDirection.rtl,child:child!),
    title: 'Dot Tailor', debugShowCheckedModeBanner: false,
-   theme: dotTheme(Brightness.light), darkTheme: dotTheme(Brightness.dark), themeMode:mode,
+   theme: dotTheme(Brightness.light,rtl:lang!='en'), darkTheme: dotTheme(Brightness.dark,rtl:lang!='en'), themeMode:mode,
    home: url.isEmpty || key.isEmpty
      ? const Scaffold(body: Center(child: Padding(padding: EdgeInsets.all(24),
        child: Tr('Dot Tailor needs a dedicated Supabase URL and publishable key. See README setup instructions.'))))
@@ -246,8 +250,10 @@ class _FieldsDialogState extends State<_FieldsDialog> {
         for (final f in widget.fields) Padding(padding: const EdgeInsets.only(bottom: 12),
           child: f.options == null ? TextFormField(
             controller: controllers[f.key],
+            keyboardType:f.key=='phone'?TextInputType.phone:f.key=='amount'?const TextInputType.numberWithOptions(decimal:true):null,
+            textDirection:['phone','amount','code'].contains(f.key)?TextDirection.ltr:null,
             decoration: InputDecoration(labelText: tr(context,f.label)),
-            validator: (v) => f.required && (v ?? '').trim().isEmpty ? tr(context,'Required') : null,
+            validator: (v) => f.required && (v ?? '').trim().isEmpty ? tr(context,'Required') : f.key=='amount'&&(parseOrderAmount(v??'')==null||(parseOrderAmount(v??'')??0)<=0)?tr(context,'Use a positive number'):null,
           ) : DropdownButtonFormField<String>(
             initialValue: controllers[f.key]!.text,
             isExpanded: true,
@@ -451,7 +457,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(order:o,actions:controls,next:n,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
  final choice=await Navigator.of(context).push(route);await route.completed;
  if(choice==null||!mounted)return;
- if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final id=const Uuid().v4();await action(()async{await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':num.parse(d['amount']!),'m':d['method'],'request_id':id});});}}else{await action(()async{if(choice=='contact'){await api.rpc('v03_contact',params:{'s':shop,'o':o['id']});}else{await api.rpc('v03_advance',params:{'s':shop,'o':o['id'],'n':choice=='return'?'Finishing':n});}});}}
+ if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final amount=parseOrderAmount(d['amount']??'');if(amount==null||amount<=0||amount>remaining(o)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter valid non-negative amounts.')));return;}final id=const Uuid().v4();await action(()async{await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':amount,'m':d['method'],'request_id':id});});}}else{await action(()async{if(choice=='contact'){await api.rpc('v03_contact',params:{'s':shop,'o':o['id']});}else{await api.rpc('v03_advance',params:{'s':shop,'o':o['id'],'n':choice=='return'?'Finishing':n});}});}}
 
  String orderFilter='All';
  void goTo(int index) {
@@ -580,7 +586,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
    final c=Theme.of(context).colorScheme;
    if(worker||tab==1){
      final list=orders.where((o){
-       final matches=('#${o['number']} ${o['garment']} ${worker?'':customerName(o)}').toLowerCase().contains(search);
+       final matches=normalizeOrderNumber('#${o['number']} ${o['garment']} ${tr(context,val(o,'garment'))} ${worker?'':customerName(o)}').toLowerCase().contains(normalizeOrderNumber(search));
        final filter=orderFilter=='All'||(orderFilter=='Active'&&active(o))||(orderFilter=='Overdue'&&overdue(o))||val(o,'status')==orderFilter;
        return matches&&filter;
      }).toList();
@@ -601,7 +607,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
      ]);
    }
    if(tab==2){
-     final list=customers.where((record)=>'${record['name']} ${record['phone']}'.toLowerCase().contains(search)).toList();
+     final list=customers.where((record)=>normalizeOrderNumber('${record['name']} ${record['phone']}').toLowerCase().contains(normalizeOrderNumber(search))).toList();
      return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
        heading('Customers','Contact details, measurements and order history'),
        searchBox('Search name or phone number'),const SizedBox(height:12),
