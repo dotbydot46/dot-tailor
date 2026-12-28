@@ -27,7 +27,11 @@ void main(){
   await tester.pumpWidget(MaterialApp(home:TailorSettings(shopName:'Zia',currency:'AFN',unit:'in',accountName:'Owner',email:'',role:'owner',canEditShop:true,onSaveShop:(name,unit)async{savedName=name;savedUnit=unit;})));
   await tester.pumpAndSettle();
   final edit=find.widgetWithText(OutlinedButton,'Edit shop details');
-  await tester.scrollUntilVisible(edit,200);await tester.tap(edit);await tester.pumpAndSettle();
+  await tester.scrollUntilVisible(edit,200);
+  await tester.ensureVisible(edit);await tester.pumpAndSettle();
+  expect(edit.hitTestable(),findsOneWidget);
+  await tester.tap(edit);await tester.pumpAndSettle();
+  expect(find.byType(AlertDialog),findsOneWidget);
   await tester.enterText(find.byType(TextFormField),'Zia Tailor');
   await tester.tap(find.widgetWithText(FilledButton,'Save'));await tester.pumpAndSettle();
   expect(savedName,'Zia Tailor');expect(savedUnit,'in');
