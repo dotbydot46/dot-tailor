@@ -41,7 +41,7 @@ class _OrderEditorState extends State<OrderEditor>{
  final form=GlobalKey<FormState>();
  final garment=TextEditingController(text:'Perahan Tunban');
  final quantity=TextEditingController(text:'1');
- final total=TextEditingController(text:'0');
+ final total=TextEditingController();
  final advance=TextEditingController(text:'0');
  final notes=TextEditingController();
  DateTime due=DateUtils.dateOnly(DateTime.now());
@@ -61,7 +61,7 @@ class _OrderEditorState extends State<OrderEditor>{
  garment.text=record==null?'Perahan Tunban':orderValue(record,'garment');
  final saved=StyleNote.decode(record==null?'':orderValue(record,'notes'));
  notes.text=saved.notes;
- preferences..clear()..addAll(saved.preferences);
+ preferences..clear()..addAll(saved.preferences)..remove('card_pattern');
  }
  @override void dispose(){for(final c in [garment,quantity,total,advance,notes]){c.dispose();}super.dispose();}
  String? get problem=>orderValidation(quantity.text,total.text,advance.text);
@@ -82,12 +82,14 @@ class _OrderEditorState extends State<OrderEditor>{
  }
  void message(String key)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Tr(key)));
  Widget field(TextEditingController c,String label,{bool number=false,int lines=1,bool readOnly=false})=>Padding(padding:const EdgeInsets.only(bottom:12),child:TextFormField(controller:c,readOnly:readOnly,maxLines:lines,keyboardType:number?const TextInputType.numberWithOptions(decimal:true):TextInputType.text,textDirection:number?TextDirection.ltr:null,decoration:InputDecoration(labelText:tr(context,label)),onChanged:(_)=>setState((){})));
+ String money(num value)=>'${widget.currency} ${value.toStringAsFixed(value%1==0?0:2)}';
+ Widget section(IconData icon,String title,List<Widget> children)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Row(children:[Icon(icon,color:Theme.of(context).colorScheme.primary),const SizedBox(width:8),Expanded(child:Tr(title,style:Theme.of(context).textTheme.titleMedium))]),const SizedBox(height:12),...children])));
  Widget pair(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[Expanded(child:Tr(label)),Flexible(child:Text(value,textAlign:TextAlign.end))]));
  @override Widget build(BuildContext context){
  final lang=LanguageScope.of(context);
  final record=chosen;
  final selectedEmployee=widget.employees.where((e)=>e['id']==employee).firstOrNull;
- return Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(16),children:[
+ return Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:const EdgeInsets.all(16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
  const SizedBox(height:12),
  Row(children:[for(int i=0;i<3;i++)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:LinearProgressIndicator(value:i<=step?1:0,minHeight:6)))]),
@@ -97,9 +99,9 @@ class _OrderEditorState extends State<OrderEditor>{
  if(step==0)...[
  DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in widget.measurements)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${orderValue(r,'created_at').split('T').first}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
  const SizedBox(height:12),
- if(record!=null)Card(child:ExpansionTile(title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
+ if(record!=null)Card(child:ExpansionTile(shape:const RoundedRectangleBorder(),collapsedShape:const RoundedRectangleBorder(),title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
  Padding(padding:const EdgeInsets.only(bottom:12),child:InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text))),
- StylePreferences(lang:lang,values:preferences,initiallyExpanded:true,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
+ StylePreferences(lang:lang,values:preferences,initiallyExpanded:record==null,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  field(notes,'Instructions',lines:4),
  DropdownButtonFormField<String>(initialValue:fabric,decoration:InputDecoration(labelText:tr(context,'Fabric provider')),items:[for(final f in ['Customer','Shop'])DropdownMenuItem(value:f,child:Tr(f))],onChanged:(v)=>setState(()=>fabric=v!)),
  ]else if(step==1)...[
@@ -112,14 +114,25 @@ class _OrderEditorState extends State<OrderEditor>{
  Card(child:Padding(padding:const EdgeInsets.all(16),child:pair('Balance','${widget.currency} ${balance.toStringAsFixed(2)}'))),
  if(problem!=null)Tr(problem!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
  ]else...[
- Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
- pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',normalizeOrderNumber(quantity.text)),
+ section(Icons.person_outline,'Customer',[
+ pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',parseOrderQuantity(quantity.text).toString()),
  pair('Due',orderDate(due)),pair('Employee',selectedEmployee==null?tr(context,'Unassigned'):orderValue(selectedEmployee,'name')),
- pair('Fabric provider',tr(context,fabric)),pair('Measurements',record==null?tr(context,'No measurements'):tr(context,'Measurements attached')),
- const Divider(),pair('Total price','${widget.currency} ${total.text}'),pair('Advance payment','${widget.currency} ${advance.text}'),pair('Balance','${widget.currency} ${balance.toStringAsFixed(2)}'),
- if(preferences.isNotEmpty)...[const Divider(),Text(StyleNote('',preferences).summary(lang))],
- if(notes.text.isNotEmpty)...[const Divider(),const Tr('Instructions'),Text(notes.text)]
- ]))),
+ pair('Fabric provider',tr(context,fabric)),
+ ]),
+ section(Icons.straighten,'Measurements',[
+ pair('Measurements',record==null?tr(context,'No measurements'):tr(context,'Measurements attached')),
+ if(record!=null)Wrap(spacing:8,runSpacing:8,children:[for(final e in (record['values'] as Map? ?? {}).entries)Chip(label:Text('${measurementLabel(lang,e.key.toString())}: ${e.value}'))]),
+ if(record!=null)Text(tr(context,orderValue(record,'unit'))),
+ ]),
+ if(preferences.isNotEmpty)StylePreferences(lang:lang,values:preferences,readOnly:true),
+ if(notes.text.trim().isNotEmpty)section(Icons.notes,'Instructions',[Text(notes.text)]),
+ Card(color:const Color(0xff172d3c),child:Padding(padding:const EdgeInsets.all(20),child:DefaultTextStyle.merge(style:const TextStyle(color:Colors.white),child:Column(children:[
+ pair('Total price',money(parseOrderAmount(total.text)??0)),
+ pair('Advance payment',money(parseOrderAmount(advance.text)??0)),
+ const Divider(color:Colors.white38),
+ Row(children:[const Expanded(child:Tr('Balance',style:TextStyle(color:Colors.white))),Text(money(balance),textDirection:TextDirection.ltr,style:const TextStyle(color:Color(0xff25d6b3),fontSize:24,fontWeight:FontWeight.bold))]),
+ ])))),
+
  ],
  ])),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
  if(step>0)...[Expanded(child:OutlinedButton(onPressed:()=>setState(()=>step--),child:const Tr('Back'))),const SizedBox(width:12)],
