@@ -224,12 +224,24 @@ class _LoginState extends State<Login> {
   textInputAction:TextInputAction.done,onSubmitted:(_)=>submit(),textDirection:TextDirection.ltr,
   decoration:InputDecoration(labelText:tr(context,label),prefixIcon:const Icon(Icons.lock_outline),
    suffixIcon:confirmation?null:IconButton(tooltip:tr(context,showPassword?'Hide password':'Show password'),onPressed:busy?null:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility))));
- @override Widget build(BuildContext context)=>Scaffold(body:SafeArea(child:Center(child:ConstrainedBox(
-  constraints:const BoxConstraints(maxWidth:440),child:AutofillGroup(child:ListView(shrinkWrap:true,padding:const EdgeInsets.all(24),children:[
-   const Align(alignment:AlignmentDirectional.centerEnd,child:LanguageMenu()),const DotTailorLogo(),const SizedBox(height:20),
-   Tr(title,style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:8),
-   Tr(codeStep?'Enter the code from your email.':reset?'Choose a new password.':'Your tailoring business, organised.'),
-   const SizedBox(height:20),
+ @override Widget build(BuildContext context)=>Scaffold(
+  body:SafeArea(child:Align(alignment:Alignment.topCenter,child:ConstrainedBox(
+   constraints:const BoxConstraints(maxWidth:440),
+   child:LayoutBuilder(builder:(context,viewport)=>SingleChildScrollView(
+    keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+    child:ConstrainedBox(constraints:BoxConstraints(minHeight:viewport.maxHeight),
+     child:Padding(padding:const EdgeInsets.fromLTRB(24,20,24,20),
+      child:IntrinsicHeight(child:AutofillGroup(child:Column(
+       crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        const Center(child:DotTailorLogo(key:ValueKey('login-brand'))),
+        const SizedBox(height:20),
+        const _LoginLanguages(),
+        const SizedBox(height:28),
+        Tr(title,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height:8),
+        Tr(codeStep?'Enter the code from your email.':reset?'Choose a new password.':step==AuthStep.login?'Sign in to your account':'Your tailoring business, organised.',
+          textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodyMedium),
+        const SizedBox(height:24),
    if(register)...[TextField(controller:name,enabled:!busy,textCapitalization:TextCapitalization.words,decoration:InputDecoration(labelText:tr(context,'Your name'),prefixIcon:const Icon(Icons.person_outline))),const SizedBox(height:12)],
    if(!reset)...[TextField(controller:email,enabled:!busy&&!codeStep,keyboardType:TextInputType.emailAddress,textCapitalization:TextCapitalization.none,autocorrect:false,autofillHints:const [AutofillHints.email],textDirection:TextDirection.ltr,decoration:InputDecoration(labelText:tr(context,'Email address'),prefixIcon:const Icon(Icons.email_outlined))),const SizedBox(height:12)],
    if(passwordStep)passwordField(password,'Password'),
@@ -240,13 +252,51 @@ class _LoginState extends State<Login> {
    if(error.isNotEmpty)Text(translations.containsKey(error)?tr(context,error):localError(LanguageScope.of(context),error),style:TextStyle(color:Theme.of(context).colorScheme.error)),
    if(notice.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(12),child:Tr(notice))),
    const SizedBox(height:12),FilledButton(onPressed:busy?null:submit,child:Tr(busy?'Please wait…':actionLabel)),
+   if(step==AuthStep.login)const SizedBox(height:10),
    if(step==AuthStep.login)OutlinedButton(onPressed:busy?null:()=>move(AuthStep.register),child:const Tr('Create an account'))
    else if(reset)TextButton(onPressed:busy?null:cancelRecovery,child:const Tr('Cancel'))
    else TextButton(onPressed:busy?null:()=>move(AuthStep.login),child:Tr(register?'Already registered? Sign in':'Back to sign in')),
    if(codeStep)TextButton(onPressed:busy?null:resendCode,child:const Tr('Resend code')),
-   const SizedBox(height:16),const Center(child:Tr('A project by Dot Academy')),
-  ]))))));
+        const SizedBox(height:24),
+        const Spacer(),
+        const DotAcademyFooter(key:ValueKey('login-footer')),
+       ],
+      ))),
+     ),
+    ),
+   )),
+  ))),
+ );
 }
+
+class _LoginLanguages extends StatelessWidget {
+ const _LoginLanguages();
+ @override Widget build(BuildContext context){
+  final lang=LanguageScope.of(context),colors=Theme.of(context).colorScheme;
+  return Directionality(textDirection:TextDirection.ltr,
+   child:Container(decoration:BoxDecoration(color:colors.surfaceContainerHighest,borderRadius:BorderRadius.circular(14)),
+    padding:const EdgeInsets.all(4),
+    child:Row(children:[
+     for(final option in const [('ps','پښتو'),('fa','دری'),('en','English')])
+      Expanded(child:Semantics(selected:lang==option.$1,
+       child:TextButton(
+        key:ValueKey('login-language-${option.$1}'),
+        style:TextButton.styleFrom(
+         backgroundColor:lang==option.$1?colors.surface:Colors.transparent,
+         foregroundColor:lang==option.$1?colors.primary:colors.onSurfaceVariant,
+         minimumSize:const Size(0,44),padding:const EdgeInsets.symmetric(horizontal:4,vertical:8),
+         shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10))),
+        onPressed:()=>setLanguage(option.$1),
+        child:Text(option.$2,textAlign:TextAlign.center,textDirection:option.$1=='en'?TextDirection.ltr:TextDirection.rtl,
+         style:TextStyle(fontWeight:lang==option.$1?FontWeight.w700:FontWeight.w500)),
+       ),
+      )),
+    ]),
+   ),
+  );
+ }
+}
+
 class ShopGate extends StatefulWidget{const ShopGate({super.key});@override State<ShopGate> createState()=>_ShopGateState();}
 class _ShopGateState extends State<ShopGate>{List<RowData>? memberships;String? selected,error;bool busy=false;@override void initState(){super.initState();load();}Future<void> load() async{try{final uid=api.auth.currentUser!.id;final staff=rows(await api.from('shop_members').select('shop_id,role,display_name').eq('user_id',uid).eq('active',true));final workers=rows(await api.from('employees').select('shop_id,name').eq('user_id',uid).eq('active',true));final r=<RowData>[];for(final member in [...staff,...workers.where((w)=>!staff.any((m)=>m['shop_id']==w['shop_id'])).map((w)=>{...w,'role':'employee'})]){final shopData=await api.from('shops').select('name,currency,unit').eq('id',member['shop_id']).maybeSingle();if(shopData!=null)r.add({...member,'name':member['name']??(val(member,'display_name').isNotEmpty?member['display_name']:member['role']),'shops':shopData});}if(mounted)setState((){memberships=r;selected=r.length==1?r.first['shop_id'] as String:null;error=null;});}catch(e){if(mounted)setState(()=>error='$e');}}
  Future<void> setup(bool join) async{final d=await editFields(context,join?'Join a shop':'Create your shop',join?[const Field('code','Invitation code')]:[const Field('shop','Shop name'),Field('name','Your name',(api.auth.currentUser?.userMetadata?['display_name']??'').toString()),const Field('currency','Currency','AFN'),const Field('unit','Measurement unit','in',['in','cm'])]);if(d==null||!mounted)return;setState(()=>busy=true);try{if(join){await api.rpc('accept_invite',params:{'code':d['code']});await load();}else{final id=await api.rpc('v03_create_shop',params:{'n':d['shop'],'person':d['name'],'currency_code':d['currency']!.toUpperCase(),'measurement_unit':d['unit']});await load();if(mounted)setState(()=>selected=id.toString());}}catch(e){if(mounted)showError(context,e);}finally{if(mounted)setState(()=>busy=false);}}
@@ -442,7 +492,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const Tr('A project by Dot Academy'),const Tr('Learn. Build. Teach.'),const SizedBox(height:6),Text('${tr(context,'Version')} 0.6.3'),const Tr('Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.6.4'),const Tr('Your records are stored online.')]))),
   ]));
  }
 }

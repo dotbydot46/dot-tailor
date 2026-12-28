@@ -1,3 +1,4 @@
+import 'package:dot_tailor/brand_logo.dart';
 import 'package:dot_tailor/localisation.dart';
 import 'package:dot_tailor/main.dart';
 import 'package:dot_tailor/measurement_studio.dart';
@@ -5,6 +6,56 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main(){
+ testWidgets('Login brand remains fixed across languages and text stays in the email field',(tester)async{
+   await tester.binding.setSurfaceSize(const Size(390,844));
+   addTearDown(()=>tester.binding.setSurfaceSize(null));
+   final before=appLanguage.value;
+   addTearDown(()=>appLanguage.value=before);
+   appLanguage.value='ps';
+   await tester.pumpWidget(ValueListenableBuilder<String>(valueListenable:appLanguage,builder:(context,lang,_)=>LanguageScope(language:lang,child:MaterialApp(
+     theme:dotTheme(Brightness.light,rtl:lang!='en'),
+     home:Directionality(textDirection:lang=='en'?TextDirection.ltr:TextDirection.rtl,child:const Login()),
+   ))));
+   await tester.pumpAndSettle();
+   final brand=find.byKey(const ValueKey('login-brand'));
+   final footer=find.byKey(const ValueKey('login-footer'));
+   final origin=tester.getTopLeft(brand);
+   final size=tester.getSize(brand);
+   final footerOrigin=tester.getTopLeft(footer);
+   await tester.enterText(find.byType(TextField).first,'test@example.com');
+   FocusManager.instance.primaryFocus?.unfocus();
+   await tester.pumpAndSettle();
+   for(final lang in ['fa','en','ps']){
+    await tester.tap(find.byKey(ValueKey('login-language-$lang')));
+    await tester.pumpAndSettle();
+    expect(appLanguage.value,lang);
+    expect(tester.getTopLeft(brand),origin);
+    expect(tester.getSize(brand),size);
+    expect(tester.getTopLeft(footer),footerOrigin);
+    expect(find.text('test@example.com'),findsOneWidget);
+    expect(find.text(translate(lang,'Password')),findsOneWidget);
+    expect(find.text('Learn. Build. Teach.'),findsOneWidget);
+    expect(find.byType(DotBrandLogo),findsNWidgets(2));
+    for(final element in tester.elementList(find.descendant(of:find.byType(DotBrandLogo),matching:find.byType(Image)))){
+      expect(Directionality.of(element),TextDirection.ltr);
+    }
+    expect(tester.takeException(),isNull);
+   }
+ });
+ testWidgets('Login remains usable in dark mode at large text size',(tester)async{
+   await tester.binding.setSurfaceSize(const Size(320,640));
+   addTearDown(()=>tester.binding.setSurfaceSize(null));
+   await tester.pumpWidget(LanguageScope(language:'ps',child:MaterialApp(
+     theme:dotTheme(Brightness.dark,rtl:true),
+     builder:(context,child)=>MediaQuery(data:MediaQuery.of(context).copyWith(textScaler:TextScaler.linear(1.5)),child:child!),
+     home:const Directionality(textDirection:TextDirection.rtl,child:Login()),
+   )));
+   await tester.pumpAndSettle();
+   await tester.ensureVisible(find.text(translate('ps','Sign in')));
+   expect(find.text(translate('ps','Sign in')),findsOneWidget);
+   await tester.ensureVisible(find.text(translate('ps','Create an account')));
+   expect(tester.takeException(),isNull);
+ });
  test('Registration accepts eight characters and validates local email codes',(){
    expect(validNewPassword('seven77'),isFalse);
    expect(validNewPassword('eight888'),isTrue);

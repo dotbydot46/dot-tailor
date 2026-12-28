@@ -1,7 +1,6 @@
 """Generate Android launcher icons from the approved in-app wordmark.
 
-The source is the original transparent raster already embedded in brand_logo.dart.
-Only the left three-dot D symbol is used for the square launcher icon.
+The source is the shared transparent 3D mark embedded in brand_logo.dart.
 """
 import base64
 from io import BytesIO
@@ -15,7 +14,7 @@ match = re.search(r"base64Decode\('([^']+)'\)", source)
 if not match:
     raise RuntimeError("Missing approved logo source")
 im = Image.open(BytesIO(base64.b64decode(match.group(1), validate=True))).convert("RGBA")
-symbol = im.crop((0, 0, round(im.width * 0.26), im.height))
+symbol = im
 bbox = symbol.getchannel("A").getbbox()
 if not bbox:
     raise RuntimeError("Logo mark is empty")
