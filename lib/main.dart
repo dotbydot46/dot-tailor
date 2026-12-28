@@ -5,6 +5,7 @@ import 'measurement_studio.dart';
 import 'garment_preferences.dart';
 import 'localisation.dart';
 import 'order_editor.dart';
+import 'customer_directory.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -590,6 +591,10 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  onAdd:()=>customerForm()));
  final c=await Navigator.of(context).push(route);await route.completed;
  if(c==null||!mounted)return;
+ await startCustomerOrder(c);
+ }
+ Future<void> startCustomerOrder(RowData c) async {
+ if(!owner||c['archived']==true)return;
  try{
  final m=await measurements(c);if(!mounted)return;
  final route=MaterialPageRoute<Map<String,dynamic>>(builder:(_)=>OrderEditor(customer:val(c,'name'),currency:val(settings,'currency'),measurements:m,employees:employees.where((e)=>e['active']==true).toList()));
@@ -762,22 +767,6 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
        for(final o in list.reversed)orderTile(o),
      ]);
    }
-   if(tab==2){
-     final list=customers.where((record)=>matchesCustomer(record,search)).toList();
-     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-       heading('Customers','Contact details, measurements and order history'),
-       searchBox('Search name or phone number'),const SizedBox(height:12),
-       Text('${list.length} ${tr(context,'customers')}',style:TextStyle(color:c.onSurfaceVariant)),
-       if(list.isEmpty)emptyState(Icons.people_outline,customers.isEmpty?'Your customer list is empty':'No matching customers',
-         customers.isEmpty?'Save your first customer and their measurements.':'Try a different name or number.',
-         actionLabel:customers.isEmpty?'Add customer':null,onAction:customers.isEmpty?()=>customerForm():null),
-       for(final record in list)Card(child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:8),
-         leading:CircleAvatar(backgroundColor:c.primaryContainer,foregroundColor:c.onPrimaryContainer,
-           child:Text(val(record,'name').trim().isEmpty?'?':val(record,'name').trim().characters.first.toUpperCase())),
-         title:Text(val(record,'name')),subtitle:val(record,'phone').isEmpty?const Tr('No phone recorded'):Text(val(record,'phone'),textDirection:TextDirection.ltr,textAlign:TextAlign.start),
-         trailing:Icon(Directionality.of(context)==TextDirection.rtl?Icons.chevron_left:Icons.chevron_right),onTap:()=>customerDetail(record))),
-     ]);
-   }
    if(tab==3){
      return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
        heading('Team','Manage your employees and assigned work'),
@@ -811,7 +800,10 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
      for(final o in orders.reversed.take(5))orderTile(o),
    ]);
  }
- @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,title:Row(children:[const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text('${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:Colors.white)))]),actions:[IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>const [PopupMenuItem(value:'switch',child:Tr('Switch shop')),PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):RefreshIndicator(onRefresh:refresh,child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(20,22,20,100),children:[Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),child:content()))])),floatingActionButton:busy||worker||tab==0||tab==4||(!owner&&tab!=2)?null:FloatingActionButton.extended(onPressed:tab==2?()=>customerForm():tab==3?()=>employeeForm():orderForm,icon:const Icon(Icons.add),label:Tr(tab==2?'Customer':tab==3?'Employee':'Order')),bottomNavigationBar:worker?null:NavigationBar(selectedIndex:tab,onDestinationSelected:goTo,labelBehavior:NavigationDestinationLabelBehavior.alwaysShow,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr(context,'Home')),NavigationDestination(icon:const Icon(Icons.list_alt),label:tr(context,'Orders')),NavigationDestination(icon:const Icon(Icons.people_outline),label:tr(context,'Customers')),NavigationDestination(icon:const Icon(Icons.badge_outlined),label:tr(context,'Team')),NavigationDestination(icon:const Icon(Icons.bar_chart),label:tr(context,'Reports'))]));}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,title:Row(children:[const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text('${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:Colors.white)))]),actions:[IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>const [PopupMenuItem(value:'switch',child:Tr('Switch shop')),PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):RefreshIndicator(onRefresh:refresh,child:tab==2&&!worker
+   ?CustomerDirectory(customers:customers,orders:orders,onOpen:customerDetail,
+     onOrder:owner?startCustomerOrder:null)
+   :ListView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(20,22,20,100),children:[Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),child:content()))])),floatingActionButton:busy||worker||tab==0||tab==4||(!owner&&tab!=2)?null:FloatingActionButton.extended(onPressed:tab==2?()=>customerForm():tab==3?()=>employeeForm():orderForm,icon:const Icon(Icons.add),label:Tr(tab==2?'New customer':tab==3?'Employee':'Order')),bottomNavigationBar:worker?null:NavigationBar(selectedIndex:tab,onDestinationSelected:goTo,labelBehavior:NavigationDestinationLabelBehavior.alwaysShow,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr(context,'Home')),NavigationDestination(icon:const Icon(Icons.list_alt),label:tr(context,'Orders')),NavigationDestination(icon:const Icon(Icons.people_outline),label:tr(context,'Customers')),NavigationDestination(icon:const Icon(Icons.badge_outlined),label:tr(context,'Team')),NavigationDestination(icon:const Icon(Icons.bar_chart),label:tr(context,'Reports'))]));}
 
 
 class OrderCustomerPage extends StatefulWidget {
