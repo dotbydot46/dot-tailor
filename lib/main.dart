@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:app_links/app_links.dart';
 import 'brand_logo.dart';
 import 'measurement_studio.dart';
 import 'garment_preferences.dart';
@@ -24,7 +25,7 @@ String? nextStatus(String status) {final i=stages.indexOf(status);return i>=0&&i
 Future<void> main() async {
  WidgetsFlutterBinding.ensureInitialized();
  await loadLanguage();
- if(url.isNotEmpty&&key.isNotEmpty) await Supabase.initialize(url:url,publishableKey:key);
+ if(url.isNotEmpty&&key.isNotEmpty) await Supabase.initialize(url:url,publishableKey:key,authOptions:const FlutterAuthClientOptions(authFlowType:AuthFlowType.pkce,detectSessionInUri:false));
  runApp(const DotTailor());
 }
 const dotNavy = Color(0xff172d3c);
@@ -91,7 +92,17 @@ class DotTailor extends StatelessWidget {
 const minPasswordLength=8;
 bool validAuthEmail(String email)=>RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim());
 bool validNewPassword(String password)=>password.length>=minPasswordLength;
-bool validEmailCode(String code)=>RegExp(r'^\d{6,10}$').hasMatch(normalizeOrderNumber(code));
+const authScheme='com.dotbydot.dottailor';
+const authHost='auth-callback';
+const confirmRedirect='$authScheme://$authHost/confirm';
+const recoveryRedirect='$authScheme://$authHost/recovery';
+bool isDotAuthCallback(Uri uri)=>uri.scheme==authScheme&&uri.host==authHost&&
+ uri.userInfo.isEmpty&&!uri.hasPort&&(uri.path=='/confirm'||uri.path=='/recovery');
+String? authCallbackCode(Uri uri){
+ if(!isDotAuthCallback(uri)||uri.queryParameters.containsKey('error')||uri.queryParameters.containsKey('error_code')||uri.fragment.isNotEmpty)return null;
+ final codes=uri.queryParametersAll['code'];
+ return codes!=null&&codes.length==1&&codes.single.isNotEmpty?codes.single:null;
+}
 
 class AuthGate extends StatefulWidget {
  const AuthGate({super.key});
@@ -99,88 +110,124 @@ class AuthGate extends StatefulWidget {
 }
 class _AuthGateState extends State<AuthGate>{
  StreamSubscription<AuthState>? sub;
+ StreamSubscription<Uri>? links;
  Session? session;
- bool recovery=false;
+ bool recovery=false,checkingInitial=true,exchanging=false;
+ Uri? lastLink;
+ String callbackNotice='';
  @override void initState(){
   super.initState();session=api.auth.currentSession;
   sub=api.auth.onAuthStateChange.listen((e){
    if(!mounted)return;
-   final changed=session?.user.id!=e.session?.user.id;
-   session=e.session;
-   if(e.event==AuthChangeEvent.passwordRecovery){recovery=true;setState((){});}
-   else if(changed){FocusManager.instance.primaryFocus?.unfocus();setState((){});}
-  });
+   setState((){
+    session=e.session;
+    if(e.event==AuthChangeEvent.passwordRecovery)recovery=true;
+    if(e.event==AuthChangeEvent.signedOut)recovery=false;
+   });
+  },onError:(Object error){if(mounted)setState(()=>callbackNotice='Unable to connect. Check your internet connection and try again.');});
+  final appLinks=AppLinks();
+  links=appLinks.uriLinkStream.listen((uri){unawaited(handleLink(uri));},onError:(Object error){if(mounted)setState(()=>callbackNotice='Unable to open the email link. Request a new link.');});
+  unawaited(initialLink(appLinks));
  }
- @override void dispose(){sub?.cancel();super.dispose();}
- @override Widget build(BuildContext context)=>session==null||recovery
- ? Login(recoverySession:recovery&&session!=null,onRecovery:(value){if(mounted)setState(()=>recovery=value);})
- : ShopGate(key:ValueKey(session!.user.id));
+ Future<void> initialLink(AppLinks appLinks)async{
+  try{final uri=await appLinks.getInitialLink();if(uri!=null&&mounted)await handleLink(uri);}
+  catch(_){if(mounted)setState(()=>callbackNotice='Unable to open the email link. Request a new link.');}
+  finally{if(mounted)setState(()=>checkingInitial=false);}
+ }
+ Future<void> handleLink(Uri uri)async{
+  if(!mounted||!isDotAuthCallback(uri)||uri==lastLink||exchanging)return;
+  // Never accept bearer tokens from a custom-scheme URI. Exchange only a PKCE
+  // code bound to the verifier on this device. A path alone cannot grant access.
+  lastLink=uri;
+  final code=authCallbackCode(uri);
+  if(code==null){
+   if(session==null)setState(()=>callbackNotice=uri.path=='/confirm'?'Return to sign in after confirming your email.':'Unable to open the email link. Request a new link.');
+   return;
+  }
+  // Do not let an incoming link silently replace an active shop session.
+  if(session!=null)return;
+  setState((){exchanging=true;callbackNotice='';});
+  try{
+   await api.auth.exchangeCodeForSession(code);
+   if(!mounted)return;
+   final verified=api.auth.currentSession;
+   if(verified==null)throw StateError('No verified session');
+   setState((){session=verified;recovery=recovery||uri.path=='/recovery';});
+  }catch(_){
+   if(mounted)setState(()=>callbackNotice='Unable to open the email link. Request a new link.');
+  }finally{if(mounted)setState(()=>exchanging=false);}
+ }
+ @override void dispose(){links?.cancel();sub?.cancel();super.dispose();}
+ @override Widget build(BuildContext context){
+  if(checkingInitial||exchanging)return const Scaffold(body:Center(child:CircularProgressIndicator()));
+  return session==null||recovery
+   ? Login(recoverySession:recovery&&session!=null,callbackNotice:callbackNotice,onRecovery:(value){if(mounted)setState(()=>recovery=value);})
+   : ShopGate(key:ValueKey(session!.user.id));
+ }
 }
-enum AuthStep {login,register,confirm,forgot,recoveryCode,newPassword}
+enum AuthStep {login,register,confirm,forgot,recoveryLink,newPassword}
 class Login extends StatefulWidget{
  final bool recoverySession;
  final ValueChanged<bool>? onRecovery;
- const Login({super.key,this.recoverySession=false,this.onRecovery});
+ final String callbackNotice;
+ final AuthStep initialStep;
+ const Login({super.key,this.recoverySession=false,this.onRecovery,this.callbackNotice='',this.initialStep=AuthStep.login});
  @override State<Login> createState()=>_LoginState();
 }
 class _LoginState extends State<Login> {
- final email=TextEditingController(),password=TextEditingController(),code=TextEditingController(),confirmPassword=TextEditingController(),name=TextEditingController();
+ final email=TextEditingController(),password=TextEditingController(),confirmPassword=TextEditingController(),name=TextEditingController();
  AuthStep step=AuthStep.login;
  bool busy=false,showPassword=false;
  String error='',notice='';
  DateTime? lastSent;
  bool get register=>step==AuthStep.register;
  bool get reset=>step==AuthStep.newPassword;
- bool get codeStep=>step==AuthStep.confirm||step==AuthStep.recoveryCode;
+ bool get linkStep=>step==AuthStep.confirm||step==AuthStep.recoveryLink;
  bool get passwordStep=>step==AuthStep.login||register||reset;
- @override void initState(){super.initState();if(widget.recoverySession)step=AuthStep.newPassword;}
- @override void didUpdateWidget(Login oldWidget){super.didUpdateWidget(oldWidget);if(widget.recoverySession&&!oldWidget.recoverySession){step=AuthStep.newPassword;password.clear();confirmPassword.clear();code.clear();}}
- @override void dispose(){for(final c in [email,password,code,confirmPassword,name]){c.dispose();}super.dispose();}
- void move(AuthStep target){if(busy)return;setState((){step=target;error='';notice='';password.clear();confirmPassword.clear();code.clear();showPassword=false;});}
+ @override void initState(){super.initState();step=widget.recoverySession?AuthStep.newPassword:widget.initialStep;notice=widget.callbackNotice;}
+ @override void didUpdateWidget(Login oldWidget){super.didUpdateWidget(oldWidget);if(widget.recoverySession&&!oldWidget.recoverySession){step=AuthStep.newPassword;password.clear();confirmPassword.clear();}if(widget.callbackNotice!=oldWidget.callbackNotice&&widget.callbackNotice.isNotEmpty){notice=widget.callbackNotice;}}
+ @override void dispose(){for(final c in [email,password,confirmPassword,name]){c.dispose();}super.dispose();}
+ void move(AuthStep target){if(busy)return;setState((){step=target;error='';notice='';password.clear();confirmPassword.clear();showPassword=false;});}
  String get title=>switch(step){
   AuthStep.login=>'Welcome to Dot Tailor',AuthStep.register=>'Create your account',AuthStep.confirm=>'Confirm your email',
-  AuthStep.forgot=>'Forgot password?',AuthStep.recoveryCode=>'Verify recovery code',AuthStep.newPassword=>'Set new password',
+  AuthStep.forgot=>'Forgot password?',AuthStep.recoveryLink=>'Check your email',AuthStep.newPassword=>'Set new password',
  };
  String get actionLabel=>switch(step){
-  AuthStep.login=>'Sign in',AuthStep.register=>'Register',AuthStep.confirm=>'Verify code',
-  AuthStep.forgot=>'Send recovery code',AuthStep.recoveryCode=>'Verify code',AuthStep.newPassword=>'Save password',
+  AuthStep.login=>'Sign in',AuthStep.register=>'Register',AuthStep.confirm=>'Back to sign in',
+  AuthStep.forgot=>'Send reset link',AuthStep.recoveryLink=>'Back to sign in',AuthStep.newPassword=>'Save password',
  };
  void fail(String key){if(mounted)setState((){error=key;notice='';});}
  bool canSend()=>lastSent==null||DateTime.now().difference(lastSent!).inSeconds>=60;
  Future<void> submit() async {
   if(busy)return;
+  if(linkStep){move(AuthStep.login);return;}
   final address=email.text.trim(),secret=password.text;
   if(!reset&&!validAuthEmail(address)){fail('Enter a valid email address.');return;}
   if(register&&name.text.trim().isEmpty){fail('Enter your name.');return;}
   if((register||reset)&&!validNewPassword(secret)){fail('Use at least 8 characters for your password.');return;}
   if(step==AuthStep.login&&secret.isEmpty){fail('Enter your email and password.');return;}
   if(reset&&secret!=confirmPassword.text){fail('Passwords do not match.');return;}
-  if(codeStep&&!validEmailCode(code.text)){fail('Enter the code from your email.');return;}
-  if((register||step==AuthStep.forgot)&&!canSend()){fail('Please wait 60 seconds before requesting another code.');return;}
+  if((register||step==AuthStep.forgot)&&!canSend()){fail('Please wait 60 seconds before requesting another link.');return;}
   final requested=step;
   FocusManager.instance.primaryFocus?.unfocus();
   setState((){busy=true;error='';notice='';});
   try{
    switch(requested){
     case AuthStep.register:
-     final result=await api.auth.signUp(email:address,password:secret,data:{'display_name':name.text.trim()});
-     if(result.session==null&&mounted){setState((){lastSent=DateTime.now();step=AuthStep.confirm;password.clear();notice='Check your email for a verification code.';});}
+     final result=await api.auth.signUp(email:address,password:secret,emailRedirectTo:confirmRedirect,data:{'display_name':name.text.trim()});
+     if(result.session==null&&mounted){setState((){lastSent=DateTime.now();step=AuthStep.confirm;password.clear();notice='Open the confirmation link on this Android phone, then return to sign in.';});}
      break;
     case AuthStep.login:
      await api.auth.signInWithPassword(email:address,password:secret);
      break;
     case AuthStep.confirm:
-     await api.auth.verifyOTP(email:address,token:normalizeOrderNumber(code.text),type:OtpType.email);
+     // Confirmation is completed through Supabase's email link.
      break;
     case AuthStep.forgot:
-     await api.auth.resetPasswordForEmail(address);
-     if(mounted)setState((){lastSent=DateTime.now();step=AuthStep.recoveryCode;code.clear();notice='If the account exists, a recovery code has been sent.';});
+     await api.auth.resetPasswordForEmail(address,redirectTo:recoveryRedirect);
+     if(mounted)setState((){lastSent=DateTime.now();step=AuthStep.recoveryLink;notice='If the account exists, a password reset link has been sent.';});
      break;
-    case AuthStep.recoveryCode:
-     widget.onRecovery?.call(true);
-     try{await api.auth.verifyOTP(email:address,token:normalizeOrderNumber(code.text),type:OtpType.recovery);}
-     catch(_){widget.onRecovery?.call(false);rethrow;}
-     if(mounted)setState((){step=AuthStep.newPassword;password.clear();confirmPassword.clear();code.clear();});
+    case AuthStep.recoveryLink:
      break;
     case AuthStep.newPassword:
      await api.auth.updateUser(UserAttributes(password:secret));
@@ -198,15 +245,15 @@ class _LoginState extends State<Login> {
   } catch(_){fail('Unable to connect. Check your internet connection and try again.');}
   finally{if(mounted)setState(()=>busy=false);}
  }
- Future<void> resendCode()async{
-  if(busy||!codeStep)return;
+ Future<void> resendLink()async{
+  if(busy||!linkStep)return;
   if(!validAuthEmail(email.text)){fail('Enter a valid email address.');return;}
-  if(!canSend()){fail('Please wait 60 seconds before requesting another code.');return;}
+  if(!canSend()){fail('Please wait 60 seconds before requesting another link.');return;}
   setState(()=>busy=true);
   try{
-   if(step==AuthStep.confirm){await api.auth.resend(type:OtpType.signup,email:email.text.trim());}
-   else{await api.auth.resetPasswordForEmail(email.text.trim());}
-   if(mounted)setState((){lastSent=DateTime.now();error='';notice='If the account exists, a new code has been sent.';});
+   if(step==AuthStep.confirm){await api.auth.resend(type:OtpType.signup,email:email.text.trim(),emailRedirectTo:confirmRedirect);}
+   else{await api.auth.resetPasswordForEmail(email.text.trim(),redirectTo:recoveryRedirect);}
+   if(mounted)setState((){lastSent=DateTime.now();error='';notice='If the account exists, a new link has been sent.';});
   }on AuthException catch(e){fail(e.message);}
   catch(_){fail('Unable to connect. Check your internet connection and try again.');}
   finally{if(mounted)setState(()=>busy=false);}
@@ -239,15 +286,14 @@ class _LoginState extends State<Login> {
         const SizedBox(height:28),
         Tr(title,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height:8),
-        Tr(codeStep?'Enter the code from your email.':reset?'Choose a new password.':step==AuthStep.login?'Sign in to your account':'Your tailoring business, organised.',
+        Tr(step==AuthStep.confirm?'Open the confirmation link in your email.':step==AuthStep.recoveryLink?'Open the reset link on this Android phone to choose a new password.':reset?'Choose a new password.':step==AuthStep.login?'Sign in to your account':'Your tailoring business, organised.',
           textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height:24),
    if(register)...[TextField(controller:name,enabled:!busy,textCapitalization:TextCapitalization.words,decoration:InputDecoration(labelText:tr(context,'Your name'),prefixIcon:const Icon(Icons.person_outline))),const SizedBox(height:12)],
-   if(!reset)...[TextField(controller:email,enabled:!busy&&!codeStep,keyboardType:TextInputType.emailAddress,textCapitalization:TextCapitalization.none,autocorrect:false,autofillHints:const [AutofillHints.email],textDirection:TextDirection.ltr,decoration:InputDecoration(labelText:tr(context,'Email address'),prefixIcon:const Icon(Icons.email_outlined))),const SizedBox(height:12)],
+   if(!reset)...[TextField(controller:email,enabled:!busy&&!linkStep,keyboardType:TextInputType.emailAddress,textCapitalization:TextCapitalization.none,autocorrect:false,autofillHints:const [AutofillHints.email],textDirection:TextDirection.ltr,decoration:InputDecoration(labelText:tr(context,'Email address'),prefixIcon:const Icon(Icons.email_outlined))),const SizedBox(height:12)],
    if(passwordStep)passwordField(password,'Password'),
    if(reset)...[const SizedBox(height:12),passwordField(confirmPassword,'Confirm password',confirmation:true)],
    if(register||reset)const Padding(padding:EdgeInsets.only(top:8),child:Tr('Use at least 8 characters for your password.')),
-   if(codeStep)TextField(controller:code,enabled:!busy,keyboardType:TextInputType.number,textDirection:TextDirection.ltr,autofillHints:const [AutofillHints.oneTimeCode],onSubmitted:(_)=>submit(),decoration:InputDecoration(labelText:tr(context,'Email verification code'),prefixIcon:const Icon(Icons.pin_outlined))),
    if(step==AuthStep.login)Align(alignment:AlignmentDirectional.centerEnd,child:TextButton(onPressed:busy?null:()=>move(AuthStep.forgot),child:const Tr('Forgot password?'))),
    if(error.isNotEmpty)Text(translations.containsKey(error)?tr(context,error):localError(LanguageScope.of(context),error),style:TextStyle(color:Theme.of(context).colorScheme.error)),
    if(notice.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(12),child:Tr(notice))),
@@ -255,8 +301,8 @@ class _LoginState extends State<Login> {
    if(step==AuthStep.login)const SizedBox(height:10),
    if(step==AuthStep.login)OutlinedButton(onPressed:busy?null:()=>move(AuthStep.register),child:const Tr('Create an account'))
    else if(reset)TextButton(onPressed:busy?null:cancelRecovery,child:const Tr('Cancel'))
-   else TextButton(onPressed:busy?null:()=>move(AuthStep.login),child:Tr(register?'Already registered? Sign in':'Back to sign in')),
-   if(codeStep)TextButton(onPressed:busy?null:resendCode,child:const Tr('Resend code')),
+   else if(!linkStep)TextButton(onPressed:busy?null:()=>move(AuthStep.login),child:Tr(register?'Already registered? Sign in':'Back to sign in')),
+   if(linkStep)TextButton(onPressed:busy?null:resendLink,child:const Tr('Resend email')),
         const SizedBox(height:24),
         const Spacer(),
         const DotAcademyFooter(key:ValueKey('login-footer')),
