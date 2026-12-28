@@ -56,7 +56,7 @@ class DotAcademyFooter extends StatelessWidget {
  @override Widget build(BuildContext context)=>Column(mainAxisSize:MainAxisSize.min,children:[
    const DotBrandLogo(product:'Academy',width:150,height:34),
    const SizedBox(height:5),
-   Text('Learn. Build. Teach.',textDirection:TextDirection.ltr,textAlign:TextAlign.center,
-     style:Theme.of(context).textTheme.bodySmall),
+   SizedBox(height:24,child:Center(child:Text('Learn. Build. Teach.',textDirection:TextDirection.ltr,textAlign:TextAlign.center,
+     style:const TextStyle(fontSize:12,height:1.2)))),
  ]);
 }
