@@ -25,12 +25,12 @@ void main(){
    expect(find.byKey(const ValueKey('style:hem:round')),findsOneWidget);
    expect(tester.takeException(),isNull);
  });
- testWidgets('Owner approval requires all six checks',(tester)async{
+ testWidgets('Owner approval requires all nine checks',(tester)async{
    await tester.pumpWidget(const MaterialApp(home:ProductionCard(order:{'number':1,'simple':true,'status':'Quality check'},actions:{'next':'Approve quality'},next:'Ready')));
    await tester.pumpAndSettle();
    final button=find.widgetWithText(FilledButton,'Approve quality');
    expect(tester.widget<FilledButton>(button).onPressed,isNull);
-   for(final label in ['Measurements checked','Collar matches selected design','Sleeves and cuffs checked','Pockets and placket checked','Stitching quality checked','Garments finished and clean']){
+   for(final label in ['Measurements checked','Collar matches selected design','Sleeves and cuffs checked','Pockets and placket checked','Stitching quality checked','Garments finished and clean','Buttons checked','Garments ironed','Garments packed']){
      final tile=find.widgetWithText(CheckboxListTile,label);
      await tester.scrollUntilVisible(tile,180,scrollable:find.byType(Scrollable).first);
      await tester.tap(tile);await tester.pumpAndSettle();

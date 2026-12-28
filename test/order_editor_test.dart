@@ -39,7 +39,7 @@ void main(){
    await tester.ensureVisible(advance);await tester.enterText(advance,'۴۰۰');
    await tester.tap(find.text('Next'));await tester.pumpAndSettle();
    expect(find.text('Review order'),findsOneWidget);
-   expect(find.text('AFN 600.00'),findsOneWidget);
+   expect(find.text('AFN 600'),findsOneWidget);
    await tester.tap(find.widgetWithText(FilledButton,'Create order'));await tester.pumpAndSettle();
    expect(saved?['m'],'measure-1');expect(saved?['p'],1000);expect(saved?['a'],400);
    expect(saved?['n'],'Keep original');
