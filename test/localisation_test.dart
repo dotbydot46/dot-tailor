@@ -5,6 +5,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main(){
+ test('Registration accepts eight characters and validates local email codes',(){
+   expect(validNewPassword('seven77'),isFalse);
+   expect(validNewPassword('eight888'),isTrue);
+   expect(validAuthEmail('user@example.com'),isTrue);
+   expect(validAuthEmail('invalid-email'),isFalse);
+   expect(validEmailCode('۱۲۳۴۵۶'),isTrue);
+   expect(validEmailCode('12345'),isFalse);
+ });
+ testWidgets('Password recovery opens a simple email-only form',(tester)async{
+   await tester.pumpWidget(const MaterialApp(home:Login()));
+   final forgot=find.text('Forgot password?');
+   await tester.ensureVisible(forgot);
+   await tester.tap(forgot);await tester.pumpAndSettle();
+   expect(find.text('Send recovery code'),findsOneWidget);
+   expect(find.byType(TextField),findsOneWidget);
+   await tester.ensureVisible(find.text('Send recovery code'));
+   await tester.tap(find.text('Send recovery code'));await tester.pumpAndSettle();
+   expect(find.text('Enter a valid email address.'),findsOneWidget);
+   final back=find.text('Back to sign in');await tester.ensureVisible(back);await tester.tap(back);await tester.pumpAndSettle();
+   expect(find.text('Welcome to Dot Tailor'),findsOneWidget);
+   expect(tester.takeException(),isNull);
+ });
+ testWidgets('Recovery session displays new password and confirmation before any shop screen',(tester)async{
+   await tester.pumpWidget(const MaterialApp(home:Login(recoverySession:true)));
+   expect(find.text('Set new password'),findsOneWidget);
+   expect(find.byType(TextField),findsNWidgets(2));
+   expect(find.text('Save password'),findsOneWidget);
+   expect(tester.takeException(),isNull);
+ });
  test('all languages keep stable application keys and measurement keys',(){
    expect(translate('en','Orders'),'Orders');
    expect(translate('ps','Orders'),'فرمایشونه');
