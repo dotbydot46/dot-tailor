@@ -1,7 +1,7 @@
 name: dot_tailor
 description: Dot Tailor mobile workspace — initial development build.
 publish_to: none
-version: 0.3.1-dev+4
+version: 0.3.2-dev+5
 environment:
   sdk: '>=3.5.0 <4.0.0'
 dependencies:
