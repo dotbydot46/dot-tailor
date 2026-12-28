@@ -14,6 +14,16 @@ void main(){
    expect(orderValidation('1','100','NaN'),isNotNull);
    expect(orderValidation('1','Infinity','0'),isNotNull);
  });
+ test('Afghan keyboard digits are normalized before validation and submission',(){
+   expect(normalizeOrderNumber('۱۲۳٫۵۰'),'123.50');
+   expect(parseOrderQuantity('۲'),2);
+   expect(parseOrderAmount('١٥٠٠٫٢٥'),1500.25);
+   expect(orderValidation('۲','۱۵۰۰','۵۰۰'),isNull);
+   expect(orderValidation('۱','۱۰۰','۱۰۱'),isNotNull);
+   expect(parseOrderAmount('1.005'),isNull);
+   expect(parseOrderAmount('1e3'),isNull);
+   expect(parseOrderAmount('-20'),isNull);
+ });
  testWidgets('Order wizard reviews payment and returns original measurement ID',(tester)async{
    Map<String,dynamic>? saved;
    await tester.pumpWidget(MaterialApp(home:Builder(builder:(context)=>Scaffold(body:TextButton(
@@ -25,8 +35,8 @@ void main(){
    await tester.tap(find.text('Next'));await tester.pumpAndSettle();
    final total=find.widgetWithText(TextFormField,'Total price');
    final advance=find.widgetWithText(TextFormField,'Advance payment');
-   await tester.ensureVisible(total);await tester.enterText(total,'1000');
-   await tester.ensureVisible(advance);await tester.enterText(advance,'400');
+   await tester.ensureVisible(total);await tester.enterText(total,'۱۰۰۰');
+   await tester.ensureVisible(advance);await tester.enterText(advance,'۴۰۰');
    await tester.tap(find.text('Next'));await tester.pumpAndSettle();
    expect(find.text('Review order'),findsOneWidget);
    expect(find.text('AFN 600.00'),findsOneWidget);
