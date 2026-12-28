@@ -50,21 +50,30 @@ class _StudioState extends State<MeasurementStudio> {
  Widget measurementInput(int i,{bool quick=false})=>Padding(padding:const EdgeInsets.only(top:10),child:TextFormField(
  key:ValueKey(tailorFields[i][0]),controller:inputs[tailorFields[i][0]],keyboardType:TextInputType.text,textDirection:TextDirection.ltr,
  onTap:()=>setState((){selected=i;trousers=i>=12;}),validator:validate,
- decoration:InputDecoration(labelText:quick&&lang=='ps'?cardLabels[i]:label(tailorFields[i]),helperText:measurementHelp(lang,i),helperMaxLines:2,suffixText:tr(context,widget.unit))));
+ decoration:InputDecoration(labelText:quick&&lang=='ps'?cardLabels[i]:label(tailorFields[i]),
+ helperText:quick?null:measurementHelp(lang,i),helperMaxLines:2,suffixText:tr(context,widget.unit),
+ border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)))));
+ Widget quickGrid()=>LayoutBuilder(builder:(context,limits){
+ final count=limits.maxWidth>=300?2:1;
+ final width=(limits.maxWidth-(count-1)*10)/count;
+ return Wrap(spacing:10,runSpacing:2,children:[
+ for(final i in quickMeasurements)SizedBox(width:width,child:measurementInput(i,quick:true)),
+ ]);
+ });
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Tr('Measurement studio'),actions:const [LanguageMenu()]),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:save,child:const Tr('Save new measurement version')))),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
  TextField(controller:garment,decoration:InputDecoration(labelText:tr(context,'Garment'))),
  const SizedBox(height:12),
- Card(child:Column(children:[SizedBox(height:190,width:double.infinity,child:CustomPaint(painter:GarmentPainter(trousers,selected))),Text(label(tailorFields[selected]),style:Theme.of(context).textTheme.titleMedium),const SizedBox(height:12)])),
+ Card(child:Column(children:[SizedBox(height:190,width:double.infinity,child:CustomPaint(painter:GarmentPainter(trousers,selected))),Text(lang=='ps'?(cardLabels[selected]??label(tailorFields[selected])):label(tailorFields[selected]),style:Theme.of(context).textTheme.titleMedium),Padding(padding:const EdgeInsets.fromLTRB(12,4,12,12),child:Text(measurementHelp(lang,selected),textAlign:TextAlign.center))])),
  Text('${tr(context,'Unit')}: ${tr(context,widget.unit)} · ${tr(context,'Keep the same measurement method for repeat orders.')}'),
  const SizedBox(height:12),
- const Tr('Quick measurement card'),
+ Tr('Quick measurement card',style:Theme.of(context).textTheme.titleLarge),
  const Tr('Fractions accepted: 12½ or 12 1/2'),
- for(final i in quickMeasurements) measurementInput(i,quick:true),
+ quickGrid(),
  TextButton.icon(onPressed:()=>setState(()=>advanced=!advanced),icon:Icon(advanced?Icons.expand_less:Icons.expand_more),label:const Tr('Advanced measurements')),
  if(advanced)for(final i in List.generate(tailorFields.length,(i)=>i).where((i)=>!quickMeasurements.contains(i)))measurementInput(i),
  const SizedBox(height:12),
- StylePreferences(lang:lang,values:preferences,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
+ StylePreferences(lang:lang,values:preferences,initiallyExpanded:true,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  if(inputs.keys.any((k)=>!tailorFields.any((f)=>f[0]==k))) ...[const SizedBox(height:16),const Tr('Previous / custom measurements (preserved)'),for(final e in inputs.entries.where((e)=>!tailorFields.any((f)=>f[0]==e.key))) Padding(padding:const EdgeInsets.only(top:10),child:TextFormField(controller:e.value,validator:validate,keyboardType:TextInputType.text,textDirection:TextDirection.ltr,decoration:InputDecoration(labelText:measurementLabel(lang,e.key),suffixText:tr(context,widget.unit))))],
  const SizedBox(height:16),TextField(controller:notes,maxLines:3,decoration:InputDecoration(labelText:tr(context,'Notes / measurement method'))),
  const SizedBox(height:16),const Tr('Diagram is schematic. Confirm flat width versus circumference with your tailor before cutting fabric.')
