@@ -263,6 +263,82 @@ class _FieldsDialogState extends State<_FieldsDialog> {
   );
 }
 void showError(BuildContext c,Object error){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text('$error')));}
+
+String productionMeasure(dynamic value,String unit){
+ final number=value is num?value:num.tryParse('$value');
+ if(number==null||!number.isFinite||number<0||unit!='in')return '$value';
+ final eighth=(number*8).round();
+ if((number*8-eighth).abs()>0.0000001)return '$value';
+ const suffix=['','⅛','¼','⅜','½','⅝','¾','⅞'];
+ final whole=eighth~/8;
+ return eighth%8==0?'$whole':'${whole==0?'':whole.toString()}${suffix[eighth%8]}';
+}
+class ProductionCard extends StatefulWidget{
+ final RowData order; final Map<String,String> actions;
+ final String? next,customer,employee,total,balance;
+ final bool contactRecorded;
+ const ProductionCard({super.key,required this.order,required this.actions,this.next,this.customer,this.employee,this.total,this.balance,this.contactRecorded=false});
+ @override State<ProductionCard> createState()=>_ProductionCardState();
+}
+class _ProductionCardState extends State<ProductionCard>{
+ final checked=<int>{};bool closing=false;
+ static const inspection=[
+ ['Measurements checked','اندازې وکتل شوې','اندازه‌ها بررسی شدند'],
+ ['Collar matches selected design','کالر له ټاکلي ډیزاین سره سم دی','یخن مطابق طرح انتخابی است'],
+ ['Sleeves and cuffs checked','استین او کف وکتل شول','آستین و کف بررسی شدند'],
+ ['Pockets and placket checked','جېبونه او پټۍ وکتل شول','جیب‌ها و پټی بررسی شدند'],
+ ['Stitching quality checked','د ګنډلو کیفیت وکتل شو','کیفیت دوخت بررسی شد'],
+ ['Garments finished and clean','جامې بشپړې او پاکې دي','لباس‌ها تکمیل و پاک هستند'],
+ ];
+ int get language=>styleLanguage(LanguageScope.of(context));
+ String local(String en,String ps,String fa)=>[en,ps,fa][language];
+ bool get approving=>widget.actions.containsKey('next')&&widget.next=='Ready';
+ void choose(String action){if(closing||(action=='next'&&approving&&checked.length!=inspection.length))return;closing=true;Navigator.pop(context,action);}
+ Widget pair(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:Tr(label,style:Theme.of(context).textTheme.bodySmall)),Flexible(child:Text(value,textAlign:TextAlign.end))]));
+ String actionLabel(String key)=>key=='next'&&widget.next!='Ready'?'${tr(context,'Move to')} ${tr(context,widget.next??'')}':tr(context,widget.actions[key]??key);
+ @override Widget build(BuildContext context){
+ final o=widget.order,lang=LanguageScope.of(context);
+ final raw=o['snapshot'];final snap=raw is Map?raw:null;final stored=snap?['values'];
+ final values=stored is Map?Map<String,dynamic>.from(stored):<String,dynamic>{};
+ final unit=(snap?['unit']??'').toString();
+ final keys=<String>[for(final i in quickMeasurements)if(values.containsKey(tailorFields[i][0]))tailorFields[i][0],for(final k in values.keys)if(!quickMeasurements.any((i)=>tailorFields[i][0]==k))k];
+ final design=StyleNote.decode(val(o,'notes'));final c=Theme.of(context).colorScheme;
+ final primary=widget.actions.containsKey('next')?'next':null;
+ return Scaffold(appBar:AppBar(title:Text(local('Production card','د خیاطۍ کارت','کارت خیاطی')),actions:const [LanguageMenu()]),
+ body:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,24),children:[
+ Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Text('#${o['number']}',style:Theme.of(context).textTheme.headlineMedium),
+ Text(tr(context,val(o,'garment')),style:Theme.of(context).textTheme.titleLarge),
+ const SizedBox(height:8),pair('Status',tr(context,val(o,'status'))),pair('Quantity',val(o,'quantity')),pair('Due',val(o,'due_date')),
+ if(val(o,'fabric').isNotEmpty)pair('Fabric provider',tr(context,val(o,'fabric'))),
+ if(widget.customer!=null)pair('Customer',widget.customer!),if(widget.employee!=null)pair('Employee',widget.employee!),
+ if(widget.total!=null)...[const Divider(),pair('Total price',widget.total!),pair('Balance',widget.balance??'')],
+ if(widget.contactRecorded)const Tr('Customer contact recorded'),
+ ]))),
+ const SizedBox(height:16),
+ Row(children:[Expanded(child:Tr('Measurements',style:Theme.of(context).textTheme.titleLarge)),if(unit.isNotEmpty)Tr(unit)]),const SizedBox(height:8),
+ if(values.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(16),child:Tr('No measurements')))else
+ LayoutBuilder(builder:(context,limits){final count=limits.maxWidth>=600?4:2;final width=(limits.maxWidth-(count-1)*8)/count;return Wrap(spacing:8,runSpacing:8,children:[
+ for(final k in keys)SizedBox(width:width,child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(14),border:Border.all(color:c.outlineVariant)),child:Column(children:[
+ Text(measurementLabel(lang,k),textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodyMedium),const SizedBox(height:6),
+ Text(productionMeasure(values[k],unit),textDirection:TextDirection.ltr,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),if(unit.isNotEmpty)Tr(unit,style:Theme.of(context).textTheme.bodySmall),
+ ]))),
+ ]);}),
+ const SizedBox(height:16),
+ if(design.preferences.isNotEmpty)StylePreferences(lang:lang,values:design.preferences,readOnly:true,initiallyExpanded:true)else Card(child:Padding(padding:const EdgeInsets.all(16),child:Text(local('No design options saved','ډیزاین نه دی ټاکل شوی','طرح انتخاب نشده است')))),
+ if(design.notes.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Tr('Instructions'),const SizedBox(height:8),Text(design.notes)]))),
+ if(o['simple']!=true)const Tr('Multiple production jobs: this pilot shows a summary only.')else ProductionProgress(status:val(o,'status')),
+ if(approving)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Text(local('Quality inspection','د کیفیت کتنه','بررسی کیفیت'),style:Theme.of(context).textTheme.titleLarge),
+ Text('${checked.length}/${inspection.length}'),
+ Text(local('Check each item before approval. Checks are not stored separately in this pilot.','تر تایید مخکې هر توکی وګورئ. په دې ازمایښتي نسخه کې نښې جلا نه ثبتېږي.','پیش از تأیید هر مورد را بررسی کنید. در این نسخه آزمایشی تیک‌ها جداگانه ذخیره نمی‌شوند.')),
+ for(var i=0;i<inspection.length;i++)CheckboxListTile(contentPadding:EdgeInsets.zero,value:checked.contains(i),title:Text(inspection[i][language]),onChanged:(v)=>setState((){if(v==true){checked.add(i);}else{checked.remove(i);}})),
+ ]))),
+ for(final key in widget.actions.keys.where((k)=>k!=primary))Padding(padding:const EdgeInsets.only(top:8),child:OutlinedButton(onPressed:closing?null:()=>choose(key),child:Text(actionLabel(key)))),
+ ]),bottomNavigationBar:primary==null?null:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:closing||(approving&&checked.length!=inspection.length)?null:()=>choose(primary),child:Text(actionLabel(primary))))));
+ }
+}
+
 class Workspace extends StatefulWidget{final RowData member;final VoidCallback onSwitch;const Workspace({super.key,required this.member,required this.onSwitch});@override State<Workspace> createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? error;String search='';List<RowData> customers=[],employees=[],orders=[],payments=[];String get shop=>widget.member['shop_id'] as String;String get role=>widget.member['role'] as String;bool get owner=>role=='owner';bool get worker=>role=='employee';RowData get settings=>Map<String,dynamic>.from(widget.member['shops'] as Map);String fmt(dynamic n)=>'${settings['currency']} ${money(n).toStringAsFixed(2)}';@override void initState(){super.initState();refresh();}
  Future<List<RowData>> fetch(String table)=>api.from(table).select().eq('shop_id',shop).then(rows);
@@ -293,7 +369,20 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  await action(()async{await api.rpc('v03_create_order',params:{'s':shop,'c':c['id'],...d,'request_id':requestId});});
  }catch(e){if(mounted)showError(context,e);}
  }
- Future<void> orderDetail(RowData o) async{final n=nextStatus(val(o,'status'));final allowed=o['simple']==true&&n!=null&&n!='Assigned'&&(!worker||['Cutting','Stitching','Finishing','Quality check'].contains(n));final snap=o['snapshot'] as Map?;final choice=await stableDialog<String>(context,(ctx)=>AlertDialog(title:Text('${tr(ctx,'Order')} #${o['number']}'),content:SizedBox(width:430,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${tr(ctx,val(o,'garment'))} × ${o['quantity']}'),Text('${tr(ctx,'Status')}: ${tr(ctx,val(o,'status'))} · ${tr(ctx,'Due')} ${o['due_date']}'),if(!worker)Text('${tr(ctx,'Customer')}: ${customerName(o)} · ${tr(ctx,employeeName(o))}'),if(owner)Text('${tr(ctx,'Total')} ${fmt(o['price'])} · ${tr(ctx,'Balance')} ${fmt(remaining(o))}'),Text(StyleNote.decode(val(o,'notes')).notes),if(StyleNote.decode(val(o,'notes')).preferences.isNotEmpty)StylePreferences(lang:LanguageScope.of(ctx),values:StyleNote.decode(val(o,'notes')).preferences,readOnly:true,initiallyExpanded:true),if(o['simple']!=true)const Tr('Multiple production jobs: this pilot shows a summary only.')else ProductionProgress(status:val(o,'status')),const Divider(),Text(snap==null?tr(ctx,'No measurements'):'${tr(ctx,'Measurements')} (${tr(ctx,val(Map<String,dynamic>.from(snap),'unit'))})'),if(snap!=null)for(final e in (snap['values'] as Map).entries)ListTile(dense:true,title:Text(measurementLabel(LanguageScope.of(ctx),e.key.toString())),trailing:Text('${e.value}')),if(!worker&&o['contacted_at']!=null)const Tr('Customer contact recorded')]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Tr('Close')),if(!worker&&o['simple']==true&&active(o)&&o['status']!='Ready'&&o['status']!='Quality check')TextButton(onPressed:()=>Navigator.pop(ctx,'assign'),child:const Tr('Assign')),if(owner&&remaining(o)>0&&o['status']!='Cancelled')TextButton(onPressed:()=>Navigator.pop(ctx,'pay'),child:const Tr('Payment')),if(!worker&&o['status']=='Ready'&&o['contacted_at']==null)TextButton(onPressed:()=>Navigator.pop(ctx,'contact'),child:const Tr('Record contact')),if(!worker&&o['simple']==true&&o['status']=='Quality check')TextButton(onPressed:()=>Navigator.pop(ctx,'return'),child:const Tr('Return work')),if(allowed)FilledButton(onPressed:()=>Navigator.pop(ctx,'next'),child:Text(n=='Ready'?tr(ctx,'Approve quality'):'${tr(ctx,'Move to')} ${tr(ctx,n.toString())}'))]));if(choice==null||!mounted)return;
+ Future<void> orderDetail(RowData o) async {
+ final n=nextStatus(val(o,'status'));
+ final simple=o['simple']==true;
+ final allowed=simple&&n!=null&&n!='Assigned'&&(!worker||['Cutting','Stitching','Finishing','Quality check'].contains(n))&&(!['Ready','Delivered'].contains(n)||owner);
+ final controls=<String,String>{
+ if(!worker&&simple&&active(o)&&o['status']!='Ready'&&o['status']!='Quality check')'assign':'Assign',
+ if(owner&&remaining(o)>0&&o['status']!='Cancelled')'pay':'Payment',
+ if(!worker&&o['status']=='Ready'&&o['contacted_at']==null)'contact':'Record contact',
+ if(owner&&simple&&o['status']=='Quality check')'return':'Return work',
+ if(allowed)'next':n=='Ready'?'Approve quality':'Move to',
+ };
+ final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(order:o,actions:controls,next:n,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
+ final choice=await Navigator.of(context).push(route);await route.completed;
+ if(choice==null||!mounted)return;
  if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final id=const Uuid().v4();await action(()async{await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':num.parse(d['amount']!),'m':d['method'],'request_id':id});});}}else{await action(()async{if(choice=='contact'){await api.rpc('v03_contact',params:{'s':shop,'o':o['id']});}else{await api.rpc('v03_advance',params:{'s':shop,'o':o['id'],'n':choice=='return'?'Finishing':n});}});}}
 
  String orderFilter='All';
