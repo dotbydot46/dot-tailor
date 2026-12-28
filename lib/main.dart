@@ -605,7 +605,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  if(selected=='switch'){widget.onSwitch();}
  if(selected=='logout'){await api.auth.signOut();}
  }
- Future<void> customerForm([RowData? c]) async{final d=await editFields(context,c==null?'Add customer':'Edit customer',[Field('name','Full name',c?['name']??''),Field('phone','Phone (optional)',c?['phone']??'',null,false),Field('notes','Notes',c?['notes']??'',null,false)]);if(d==null||!mounted)return;await action(()async{if(c==null){await api.from('customers').insert({'shop_id':shop,'full_name':d['name'],'phone':d['phone'],'notes':d['notes']});}else{await api.from('customers').update({'full_name':d['name'],'phone':d['phone'],'notes':d['notes']}).eq('id',c['id']).eq('shop_id',shop);}});}
+ Future<RowData?> customerForm([RowData? c]) async{final d=await editFields(context,c==null?'Add customer':'Edit customer',[Field('name','Full name',c?['name']??''),Field('phone','Phone (optional)',c?['phone']??'',null,false),Field('notes','Notes',c?['notes']??'',null,false)]);if(d==null||!mounted)return null;RowData? created;await action(()async{if(c==null){final row=await api.from('customers').insert({'shop_id':shop,'full_name':d['name'],'phone':d['phone'],'notes':d['notes']}).select('id,full_name,phone,notes').single();created={...row,'name':row['full_name']};}else{await api.from('customers').update({'full_name':d['name'],'phone':d['phone'],'notes':d['notes']}).eq('id',c['id']).eq('shop_id',shop);}});return created;}
  Future<List<RowData>> measurements(RowData c)=>api.rpc('v03_measurements',params:{'s':shop,'c':c['id']}).then(rows);
  Future<void> addMeasure(RowData c,List<RowData> existing) async {
  final latest=existing.firstOrNull;
@@ -815,7 +815,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
 class OrderCustomerPage extends StatefulWidget {
  const OrderCustomerPage({super.key,required this.customers,required this.onAdd});
  final List<RowData> Function() customers;
- final Future<void> Function() onAdd;
+ final Future<RowData?> Function() onAdd;
  @override State<OrderCustomerPage> createState()=>_OrderCustomerPageState();
 }
 class _OrderCustomerPageState extends State<OrderCustomerPage> {
@@ -841,7 +841,7 @@ class _OrderCustomerPageState extends State<OrderCustomerPage> {
  const SizedBox(height:12),
  OutlinedButton.icon(onPressed:adding?null:()async{
  setState(()=>adding=true);
- try{await widget.onAdd();}finally{if(mounted)setState(()=>adding=false);}
+ try{final created=await widget.onAdd();if(created!=null&&context.mounted&&ModalRoute.of(context)?.isCurrent==true)Navigator.pop(context,created);}finally{if(mounted)setState(()=>adding=false);}
  },icon:const Icon(Icons.person_add_outlined),label:const Tr('Add customer')),
  const SizedBox(height:12),
  Expanded(child:list.isEmpty?Center(child:Tr(customers.isEmpty?'Your customer list is empty':'No matching customers')):ListView.builder(

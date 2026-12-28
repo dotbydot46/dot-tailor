@@ -23,7 +23,7 @@ void main(){
         {'name': 'Ali', 'phone': '070 123-4567'},
         {'name': 'Safi', 'phone': '079 987-6543'},
       ],
-      onAdd: () async {},
+      onAdd: () async => null,
     )));
     await tester.enterText(find.byType(TextField), '۰۷۰۱');
     await tester.pump();
@@ -38,6 +38,56 @@ void main(){
     expect(find.text('Ali'), findsOneWidget);
   });
 
+ testWidgets('adding a customer selects the returned ID even when names repeat',(tester) async {
+   Map<String,dynamic>? selected;
+   await tester.pumpWidget(MaterialApp(home:Builder(builder:(context)=>Scaffold(body:TextButton(
+     onPressed:() async {selected=await Navigator.of(context).push<Map<String,dynamic>>(MaterialPageRoute(
+       builder:(_)=>OrderCustomerPage(customers:()=>[{'id':'first','name':'Demo'}],
+         onAdd:()async=>{'id':'second','name':'Demo'})));},child:const Text('Start'))))));
+   await tester.tap(find.text('Start'));await tester.pumpAndSettle();
+   await tester.tap(find.text('Add customer'));await tester.pumpAndSettle();
+   expect(selected?['id'],'second');
+ });
+ testWidgets('quick controls keep the chosen fitting, price, quantity and date',(tester)async{
+   Map<String,dynamic>? saved;
+   await tester.pumpWidget(MaterialApp(home:Builder(builder:(context)=>Scaffold(body:TextButton(
+     onPressed:()async{saved=await Navigator.of(context).push<Map<String,dynamic>>(MaterialPageRoute(
+       builder:(_)=>const OrderEditor(customer:'Test',currency:'AFN',employees:[],measurements:[
+         {'id':'new','garment':'Perahan Tunban','created_at':'2026-12-28T18:00:00','unit':'in','values':{'qad':31}},
+         {'id':'old','garment':'Perahan Tunban','created_at':'2026-12-28T10:00:00','unit':'in','values':{'qad':30},'notes':'Old note'}
+       ])));},child:const Text('Start'))))));
+   await tester.tap(find.text('Start'));await tester.pumpAndSettle();
+   await tester.tap(find.byTooltip('Increase quantity'));
+   await tester.tap(find.text('Tomorrow'));await tester.pumpAndSettle();
+   final now=DateTime.now();
+   await tester.enterText(find.widgetWithText(TextFormField,'Total price'),'۱۲۰۰');
+   await tester.pumpAndSettle();
+   await tester.scrollUntilVisible(find.text('Paid in full'),120,scrollable:find.byType(Scrollable).first);await tester.pumpAndSettle();
+   await tester.tap(find.text('Paid in full'));await tester.pumpAndSettle();
+   await tester.tap(find.text('Back'));await tester.pumpAndSettle();
+   await tester.tap(find.textContaining('18:00').first);await tester.pumpAndSettle();
+   await tester.tap(find.textContaining('10:00').last);await tester.pumpAndSettle();
+   await tester.tap(find.text('Next'));await tester.pumpAndSettle();
+   await tester.tap(find.text('Next'));await tester.pumpAndSettle();
+   await tester.tap(find.widgetWithText(FilledButton,'Create order'));await tester.pumpAndSettle();
+   expect(saved?['q'],2);expect(saved?['m'],'old');expect(saved?['n'],'Old note');
+   expect(saved?['a'],1200);expect(saved?['p'],1200);
+   expect(saved?['d'],orderDate(DateTime(now.year,now.month,now.day+1)));
+ });
+ for(final lang in ['ps','fa']){
+   testWidgets('repeat orders fit a narrow $lang phone',(tester)async{
+     await tester.binding.setSurfaceSize(const Size(320,640));
+     addTearDown(()=>tester.binding.setSurfaceSize(null));
+     await tester.pumpWidget(LanguageScope(language:lang,child:const MaterialApp(home:Directionality(
+       textDirection:TextDirection.rtl,child:OrderEditor(customer:'Demo',currency:'AFN',employees:[],
+       measurements:[{'id':'m','created_at':'2026-12-28T10:00:00','garment':'Perahan Tunban','unit':'cm','values':{'qad':12}}])))));
+     await tester.pumpAndSettle();
+     expect(find.text(translate(lang,'Delivery and payment')),findsOneWidget);
+     await tester.scrollUntilVisible(find.text(translate(lang,'Paid in full')),120,scrollable:find.byType(Scrollable).first);
+     await tester.pumpAndSettle();
+     expect(tester.takeException(),isNull);
+   });
+ }
  test('reject invalid order amounts and quantities',(){
    expect(orderValidation('1','1000','400'),isNull);
    expect(orderValidation('0','1000','400'),isNotNull);
@@ -65,8 +115,8 @@ void main(){
      child:const Text('Open'),
    )))));
    await tester.tap(find.text('Open'));await tester.pumpAndSettle();
-   expect(find.text('Garment and measurements'),findsOneWidget);
-   await tester.tap(find.text('Next'));await tester.pumpAndSettle();
+   expect(find.text('Delivery and payment'),findsOneWidget);
+   expect(find.text('Latest measurements'),findsOneWidget);
    final total=find.widgetWithText(TextFormField,'Total price');
    final advance=find.widgetWithText(TextFormField,'Advance payment');
    await tester.ensureVisible(total);await tester.enterText(total,'۱۰۰۰');

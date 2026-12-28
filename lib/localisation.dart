@@ -2,6 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Today':['نن','امروز'],
+ 'Tomorrow':['سبا','فردا'],
+ 'In 7 days':['۷ ورځې وروسته','۷ روز بعد'],
+ 'Paid in full':['ټولې پیسې ورکړل شوې','پرداخت کامل'],
+ 'No advance':['مخکې پیسې نه دي ورکړل شوې','بدون پیش‌پرداخت'],
+ 'Latest measurements':['وروستۍ اندازې','آخرین اندازه‌ها'],
+ 'Change measurements or design':['اندازې یا ډیزاین بدل کړئ','تغییر اندازه‌ها یا طرح'],
+ 'Increase quantity':['شمېر زیات کړئ','افزایش تعداد'],
+ 'Decrease quantity':['شمېر کم کړئ','کاهش تعداد'],
  'Due today':["نن سپارل کېږي","تحویل امروز"],
  'Open orders':["روان فرمایشونه","سفارش‌های باز"],
  'Work queue':["د نن کارونه","کارهای امروز"],
