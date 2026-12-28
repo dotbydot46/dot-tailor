@@ -79,8 +79,10 @@ class StylePreferences extends StatelessWidget {
  @override Widget build(BuildContext context){
  final i=styleLanguage(lang);
  final colors=Theme.of(context).colorScheme;
- final groups=readOnly?styleFields.where((f)=>f.choices.containsKey(values[f.key])):styleFields;
+ final groups=readOnly?styleFields.where((f)=>f.choices.containsKey(values[f.key])):styleFields.where((f)=>f.key!='card_pattern');
  return Card(child:ExpansionTile(
+   shape:const RoundedRectangleBorder(side:BorderSide.none),
+   collapsedShape:const RoundedRectangleBorder(side:BorderSide.none),
    initiallyExpanded:initiallyExpanded,
    leading:const Icon(Icons.checkroom_outlined),
    title:Text(['Design studio','د جامو ډیزاین','طرح لباس'][i]),
