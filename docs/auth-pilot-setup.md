@@ -1,54 +1,34 @@
-# Dot Tailor authentication pilot setup
+# Dot Tailor v0.6.5 Android authentication pilot
 
-The Android client now uses email verification codes for signup and password recovery, not browser redirects. Existing email/password logins remain supported.
+This build uses Supabase's default confirmation and recovery email links. No custom domain or SMTP is needed to test with eligible recipients. Do not use the old code-only templates with this build.
 
-## Required hosted configuration (not automatically deployed)
+## Required dashboard configuration (not changed automatically)
 
-Open the Dot Tailor Supabase project `shtwxjazzhntqdlhrity` in the dashboard. Keep email confirmation enabled, set the password minimum to 8 characters, and ensure the password policy matches the application. Do not disable email confirmation to work around redirects.
+Open https://supabase.com/dashboard/project/shtwxjazzhntqdlhrity/auth/url-configuration
 
-In Authentication → Email Templates replace Confirm signup and Reset password contents with code-based templates. Supabase may require custom SMTP, a Send Email hook or a paid plan to edit hosted templates. See https://supabase.com/docs/guides/auth/auth-email-templates and https://supabase.com/docs/guides/auth/passwords. Configure SMTP and test delivery to an external pilot address before inviting users; built-in mail delivery may have restrictions.
+Add these two exact **Redirect URLs** (no wildcard):
 
-### Confirm signup
+- com.dotbydot.dottailor://auth-callback/confirm
+- com.dotbydot.dottailor://auth-callback/recovery
 
-Subject: Dot Tailor — د حساب تایید
+Keep email confirmation enabled. Keep default link-based Confirm signup and Reset password email templates. Set the hosted minimum password length to 8 if it is currently higher, retaining other appropriate password protections. The app passes explicit redirect URLs; the old localhost site URL is not a valid fallback. Do not set a fictitious website URL; configure a real HTTPS website for general site links when available.
 
-```html
-<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px">
-<h2 style="color:#106e68">Dot Tailor</h2>
-<p dir="rtl">د خپل حساب د تایید لپاره لاندې کوډ په اپلیکیشن کې ولیکئ.</p>
-<p>Enter this verification code in Dot Tailor:</p>
-<p dir="ltr" style="font-size:28px;font-weight:bold;letter-spacing:4px">{{ .Token }}</p>
-<p dir="rtl">دا کوډ له بل چا سره مه شریکوئ.</p>
-<p>If you did not request this, ignore this email. Never share this code.</p>
-</div>
-```
+Install v0.6.5 on the Android phone. Open the confirmation/recovery email **on the same Android phone** where the request was made. PKCE exchanges a short-lived code using the local verifier. Do not forward or paste the authentication link into chat. Do not open a recovery link on another phone or clear app data between requesting and opening it. If a link expires, request a new one. Old emails may still contain the old localhost destination.
 
-### Reset password
+The custom scheme is an Android pilot solution; it is not a verified HTTPS app link. Use verified app links when a domain is available. The app rejects implicit bearer-token callbacks and requires the SDK to exchange a PKCE code; it does not silently replace a signed-in shop session. Session persistence currently uses the SDK default storage; encrypted storage and full security validation remain release tasks.
 
-Subject: Dot Tailor — د پټنوم بدلول
+## Acceptance checks (physical device)
 
-```html
-<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px">
-<h2 style="color:#106e68">Dot Tailor</h2>
-<p dir="rtl">د پټنوم بدلولو لپاره لاندې کوډ په اپلیکیشن کې ولیکئ.</p>
-<p>Enter this recovery code in Dot Tailor:</p>
-<p dir="ltr" style="font-size:28px;font-weight:bold;letter-spacing:4px">{{ .Token }}</p>
-<p dir="rtl">دا کوډ له بل چا سره مه شریکوئ.</p>
-<p>If you did not request this, ignore this email. Never share this code.</p>
-</div>
-```
+- Register with a valid email and 8+ character password; the next screen must ask for an email link, not a code.
+- Open the new email on the same Android phone, allow Dot Tailor to open, and sign in if required.
+- Confirm normal sign-in, restart and sign-out.
+- While signed out, request password reset, open the newest email on that phone, choose and confirm new password, then sign in again.
+- Verify expired/invalid/duplicate links, cancellation, different device, and killed-app recovery.
+- Verify recovery cannot replace an active shop account.
+- Test Pashto, Dari, English and narrow screens.
+- Test with an eligible email address first. Supabase default SMTP may only deliver to project team addresses and is rate limited; configure custom SMTP before external rollout. Do not invite tailors to the project dashboard or grant admin permissions to work around email delivery.
+- Use separate test shops and fictional customers.
 
-Do not include the default localhost confirmation link in these templates. For any remaining link-based auth flow, configure a real verified application URL separately; no public web callback is currently implemented.
+Official reference: https://supabase.com/docs/guides/auth/native-mobile-deep-linking and https://supabase.com/docs/guides/auth/redirect-urls.
 
-## Release checks
-
-- Register a new test account with an 8-character password; receive code and verify inside the app.
-- Confirm incorrect or expired code fails; resend after the cooldown.
-- Sign in with existing confirmed account; check session persists across app restart.
-- Request recovery code; enter it; verify password and confirmation fields; sign in using the new password.
-- Cancel recovery and ensure it signs out.
-- Test wrong email, incorrect credentials, network failure and email rate limits.
-- Check Pashto, Dari and English layouts and messages.
-- Do not add fictional customer records in the existing live shop.
-
-No actual email credentials or OTPs belong in source control. Hosted configuration and real-device testing must be completed before marking auth ready.
+No existing user or customer records should be modified for this setup. The build and real email flow must pass before pilot distribution.
