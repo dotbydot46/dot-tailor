@@ -6,10 +6,26 @@ import 'measurement_studio.dart';
 typedef OrderRow=Map<String,dynamic>;
 String orderDate(DateTime d)=>d.toIso8601String().substring(0,10);
 String orderValue(OrderRow r,String k)=>(r[k]??'').toString();
+String normalizeOrderNumber(String raw){
+ var value=raw.trim();
+ const latin='0123456789',arabic='٠١٢٣٤٥٦٧٨٩',persian='۰۱۲۳۴۵۶۷۸۹';
+ for(var i=0;i<10;i++){value=value.replaceAll(arabic[i],latin[i]).replaceAll(persian[i],latin[i]);}
+ return value.replaceAll('٫','.');
+}
+num? parseOrderAmount(String raw){
+ final value=normalizeOrderNumber(raw);
+ if(!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value))return null;
+ final n=num.tryParse(value);
+ return n!=null&&n.isFinite&&n>=0?n:null;
+}
+int? parseOrderQuantity(String raw){
+ final value=normalizeOrderNumber(raw);
+ return RegExp(r'^\d+$').hasMatch(value)?int.tryParse(value):null;
+}
 String? orderValidation(String quantity,String total,String advance){
- final q=int.tryParse(quantity.trim());
- final p=num.tryParse(total.trim());
- final a=num.tryParse(advance.trim());
+ final q=parseOrderQuantity(quantity);
+ final p=parseOrderAmount(total);
+ final a=parseOrderAmount(advance);
  if(q==null||q<1||q>1000)return 'Quantity must be between 1 and 1000.';
  if(p==null||!p.isFinite||p<0||a==null||!a.isFinite||a<0)return 'Enter valid non-negative amounts.';
  if(a>p)return 'Advance cannot exceed total price.';
@@ -49,7 +65,7 @@ class _OrderEditorState extends State<OrderEditor>{
  }
  @override void dispose(){for(final c in [garment,quantity,total,advance,notes]){c.dispose();}super.dispose();}
  String? get problem=>orderValidation(quantity.text,total.text,advance.text);
- double get balance=>(double.tryParse(total.text)??0)-(double.tryParse(advance.text)??0);
+ double get balance=>((parseOrderAmount(total.text)??0)-(parseOrderAmount(advance.text)??0)).toDouble();
  Future<void> chooseDate()async{
  final now=DateUtils.dateOnly(DateTime.now());
  final picked=await showDatePicker(context:context,initialDate:due,firstDate:now.subtract(const Duration(days:365)),lastDate:now.add(const Duration(days:3650)));
@@ -62,7 +78,7 @@ class _OrderEditorState extends State<OrderEditor>{
  if(step<2){FocusScope.of(context).unfocus();setState(()=>step++);return;}
  if(problem!=null||garment.text.trim().isEmpty){message(problem??'Required');return;}
  closing=true;
- Navigator.pop(context,<String,dynamic>{'g':garment.text.trim(),'q':int.parse(quantity.text.trim()),'d':orderDate(due),'p':num.parse(total.text.trim()),'a':num.parse(advance.text.trim()),'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee});
+ Navigator.pop(context,<String,dynamic>{'g':garment.text.trim(),'q':parseOrderQuantity(quantity.text)!,'d':orderDate(due),'p':parseOrderAmount(total.text)!,'a':parseOrderAmount(advance.text)!,'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee});
  }
  void message(String key)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Tr(key)));
  Widget field(TextEditingController c,String label,{bool number=false,int lines=1,bool readOnly=false})=>Padding(padding:const EdgeInsets.only(bottom:12),child:TextFormField(controller:c,readOnly:readOnly,maxLines:lines,keyboardType:number?const TextInputType.numberWithOptions(decimal:true):TextInputType.text,textDirection:number?TextDirection.ltr:null,decoration:InputDecoration(labelText:tr(context,label)),onChanged:(_)=>setState((){})));
@@ -82,8 +98,8 @@ class _OrderEditorState extends State<OrderEditor>{
  DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in widget.measurements)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${orderValue(r,'created_at').split('T').first}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
  const SizedBox(height:12),
  if(record!=null)Card(child:ExpansionTile(title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
- field(garment,'Garment',readOnly:record!=null),
- StylePreferences(lang:lang,values:preferences,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
+ if(record!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text)))else field(garment,'Garment'),
+ StylePreferences(lang:lang,values:preferences,initiallyExpanded:true,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  field(notes,'Instructions',lines:4),
  DropdownButtonFormField<String>(initialValue:fabric,decoration:InputDecoration(labelText:tr(context,'Fabric provider')),items:[for(final f in ['Customer','Shop'])DropdownMenuItem(value:f,child:Tr(f))],onChanged:(v)=>setState(()=>fabric=v!)),
  ]else if(step==1)...[
@@ -97,7 +113,7 @@ class _OrderEditorState extends State<OrderEditor>{
  if(problem!=null)Tr(problem!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
  ]else...[
  Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
- pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',quantity.text),
+ pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',normalizeOrderNumber(quantity.text)),
  pair('Due',orderDate(due)),pair('Employee',selectedEmployee==null?tr(context,'Unassigned'):orderValue(selectedEmployee,'name')),
  pair('Fabric provider',tr(context,fabric)),pair('Measurements',record==null?tr(context,'No measurements'):tr(context,'Measurements attached')),
  const Divider(),pair('Total price','${widget.currency} ${total.text}'),pair('Advance payment','${widget.currency} ${advance.text}'),pair('Balance','${widget.currency} ${balance.toStringAsFixed(2)}'),
