@@ -88,117 +88,168 @@ class DotTailor extends StatelessWidget {
  ))));
 }
 
-class AuthGate extends StatefulWidget {const AuthGate({super.key});@override State<AuthGate> createState()=>_AuthGateState();}
-class _AuthGateState extends State<AuthGate>{StreamSubscription<AuthState>? sub;Session? session;@override void initState(){super.initState();session=api.auth.currentSession;sub=api.auth.onAuthStateChange.listen((e){if(!mounted)return;final changed=session?.user.id!=e.session?.user.id;session=e.session;if(changed){FocusManager.instance.primaryFocus?.unfocus();setState((){});}});}@override void dispose(){sub?.cancel();super.dispose();}@override Widget build(BuildContext context)=>session==null?const Login():ShopGate(key:ValueKey(session!.user.id));}
-class Login extends StatefulWidget{const Login({super.key});@override State<Login> createState()=>_LoginState();}
+const minPasswordLength=8;
+bool validAuthEmail(String email)=>RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim());
+bool validNewPassword(String password)=>password.length>=minPasswordLength;
+bool validEmailCode(String code)=>RegExp(r'^\d{6,10}$').hasMatch(normalizeOrderNumber(code));
+
+class AuthGate extends StatefulWidget {
+ const AuthGate({super.key});
+ @override State<AuthGate> createState()=>_AuthGateState();
+}
+class _AuthGateState extends State<AuthGate>{
+ StreamSubscription<AuthState>? sub;
+ Session? session;
+ bool recovery=false;
+ @override void initState(){
+  super.initState();session=api.auth.currentSession;
+  sub=api.auth.onAuthStateChange.listen((e){
+   if(!mounted)return;
+   final changed=session?.user.id!=e.session?.user.id;
+   session=e.session;
+   if(e.event==AuthChangeEvent.passwordRecovery){recovery=true;setState((){});}
+   else if(changed){FocusManager.instance.primaryFocus?.unfocus();setState((){});}
+  });
+ }
+ @override void dispose(){sub?.cancel();super.dispose();}
+ @override Widget build(BuildContext context)=>session==null||recovery
+ ? Login(recoverySession:recovery&&session!=null,onRecovery:(value){if(mounted)setState(()=>recovery=value);})
+ : ShopGate(key:ValueKey(session!.user.id));
+}
+enum AuthStep {login,register,confirm,forgot,recoveryCode,newPassword}
+class Login extends StatefulWidget{
+ final bool recoverySession;
+ final ValueChanged<bool>? onRecovery;
+ const Login({super.key,this.recoverySession=false,this.onRecovery});
+ @override State<Login> createState()=>_LoginState();
+}
 class _LoginState extends State<Login> {
-  final email = TextEditingController();
-  final password = TextEditingController();
-  bool busy = false, register = false, showPassword = false;
-  String error = '', notice = '';
-
-  @override
-  void dispose() {
-    email.dispose();
-    password.dispose();
-    super.dispose();
-  }
-
-  Future<void> submit() async {
-    if (busy) return;
-    final address = email.text.trim();
-    final secret = password.text;
-    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(address) ||
-        (register ? secret.length < 10 : secret.isEmpty)) {
-      setState(() {
-        notice = '';
-        error = register
-            ? 'Enter a valid email and a password of at least 10 characters.'
-            : 'Enter your email and password.';
-      });
-      return;
-    }
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() { busy = true; error = ''; notice = ''; });
-    try {
-      if (register) {
-        final result = await api.auth.signUp(email: address, password: secret);
-        if (result.session == null && mounted) {
-          setState(() {
-            register = false;
-            password.clear();
-            notice = 'If registration is accepted, check your email for a confirmation link, then return here to sign in.';
-          });
-        }
-      } else {
-        await api.auth.signInWithPassword(email: address, password: secret);
-      }
-    } on AuthException catch (e) {
-      if (mounted) setState(() => error = e.message);
-    } catch (_) {
-      if (mounted) setState(() => error = 'Unable to connect. Check your internet connection and try again.');
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(child: Center(child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 440),
-      child: AutofillGroup(child: ListView(
-        shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
-          const Align(alignment:AlignmentDirectional.centerEnd,child:LanguageMenu()),
-          const DotTailorLogo(),
-          const SizedBox(height: 24),
-          Tr(register ? 'Create your account' : 'Welcome to Dot Tailor',
-              style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 8),
-          const Tr('Your tailoring business, organised.'),
-          const SizedBox(height: 24),
-          TextField(
-            controller: email, enabled: !busy,
-            keyboardType: TextInputType.emailAddress,
-            textCapitalization: TextCapitalization.none,
-            autocorrect: false,
-            autofillHints: const [AutofillHints.email],
-            textInputAction: TextInputAction.next,
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: tr(context,'Email address'), prefixIcon: const Icon(Icons.email_outlined)),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: password, enabled: !busy, obscureText: !showPassword,
-            autocorrect: false, enableSuggestions: false,
-            autofillHints: register ? const [AutofillHints.newPassword] : const [AutofillHints.password],
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => submit(),
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: tr(context,'Password'), prefixIcon: const Icon(Icons.lock_outline),
-              suffixIcon: IconButton(tooltip: tr(context,showPassword ? 'Hide password' : 'Show password'),
-                onPressed: () => setState(() => showPassword = !showPassword),
-                icon: Icon(showPassword ? Icons.visibility_off : Icons.visibility))),
-          ),
-          const SizedBox(height: 12),
-          if (error.isNotEmpty) Text(translations.containsKey(error)?tr(context,error):localError(LanguageScope.of(context),error), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          if (notice.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(12), child: Tr(notice))),
-          const SizedBox(height: 8),
-          FilledButton(onPressed: busy ? null : submit,
-              child: Tr(busy ? 'Please wait…' : register ? 'Register' : 'Sign in')),
-          TextButton(onPressed: busy ? null : () => setState(() {
-            register = !register; error = ''; notice = ''; password.clear(); showPassword = false;
-          }), child: Tr(register ? 'Already registered? Sign in' : 'Create an account')),
-          const SizedBox(height: 16),
-          const Tr('Development pilot · Use fictional shop records only. Phone login and password recovery will be added after testing.',
-              style: TextStyle(fontSize: 12)),
-        ],
-      )),
-    ))),
-  );
+ final email=TextEditingController(),password=TextEditingController(),code=TextEditingController(),confirmPassword=TextEditingController(),name=TextEditingController();
+ AuthStep step=AuthStep.login;
+ bool busy=false,showPassword=false;
+ String error='',notice='';
+ DateTime? lastSent;
+ bool get register=>step==AuthStep.register;
+ bool get reset=>step==AuthStep.newPassword;
+ bool get codeStep=>step==AuthStep.confirm||step==AuthStep.recoveryCode;
+ bool get passwordStep=>step==AuthStep.login||register||reset;
+ @override void initState(){super.initState();if(widget.recoverySession)step=AuthStep.newPassword;}
+ @override void didUpdateWidget(Login oldWidget){super.didUpdateWidget(oldWidget);if(widget.recoverySession&&!oldWidget.recoverySession){step=AuthStep.newPassword;password.clear();confirmPassword.clear();code.clear();}}
+ @override void dispose(){for(final c in [email,password,code,confirmPassword,name]){c.dispose();}super.dispose();}
+ void move(AuthStep target){if(busy)return;setState((){step=target;error='';notice='';password.clear();confirmPassword.clear();code.clear();showPassword=false;});}
+ String get title=>switch(step){
+  AuthStep.login=>'Welcome to Dot Tailor',AuthStep.register=>'Create your account',AuthStep.confirm=>'Confirm your email',
+  AuthStep.forgot=>'Forgot password?',AuthStep.recoveryCode=>'Verify recovery code',AuthStep.newPassword=>'Set new password',
+ };
+ String get actionLabel=>switch(step){
+  AuthStep.login=>'Sign in',AuthStep.register=>'Register',AuthStep.confirm=>'Verify code',
+  AuthStep.forgot=>'Send recovery code',AuthStep.recoveryCode=>'Verify code',AuthStep.newPassword=>'Save password',
+ };
+ void fail(String key){if(mounted)setState((){error=key;notice='';});}
+ bool canSend()=>lastSent==null||DateTime.now().difference(lastSent!).inSeconds>=60;
+ Future<void> submit() async {
+  if(busy)return;
+  final address=email.text.trim(),secret=password.text;
+  if(!reset&&!validAuthEmail(address)){fail('Enter a valid email address.');return;}
+  if(register&&name.text.trim().isEmpty){fail('Enter your name.');return;}
+  if((register||reset)&&!validNewPassword(secret)){fail('Use at least 8 characters for your password.');return;}
+  if(step==AuthStep.login&&secret.isEmpty){fail('Enter your email and password.');return;}
+  if(reset&&secret!=confirmPassword.text){fail('Passwords do not match.');return;}
+  if(codeStep&&!validEmailCode(code.text)){fail('Enter the code from your email.');return;}
+  if((register||step==AuthStep.forgot)&&!canSend()){fail('Please wait 60 seconds before requesting another code.');return;}
+  final requested=step;
+  FocusManager.instance.primaryFocus?.unfocus();
+  setState((){busy=true;error='';notice='';});
+  try{
+   switch(requested){
+    case AuthStep.register:
+     final result=await api.auth.signUp(email:address,password:secret,data:{'display_name':name.text.trim()});
+     if(result.session==null&&mounted){setState((){lastSent=DateTime.now();step=AuthStep.confirm;password.clear();notice='Check your email for a verification code.';});}
+     break;
+    case AuthStep.login:
+     await api.auth.signInWithPassword(email:address,password:secret);
+     break;
+    case AuthStep.confirm:
+     await api.auth.verifyOTP(email:address,token:normalizeOrderNumber(code.text),type:OtpType.email);
+     break;
+    case AuthStep.forgot:
+     await api.auth.resetPasswordForEmail(address);
+     if(mounted)setState((){lastSent=DateTime.now();step=AuthStep.recoveryCode;code.clear();notice='If the account exists, a recovery code has been sent.';});
+     break;
+    case AuthStep.recoveryCode:
+     widget.onRecovery?.call(true);
+     try{await api.auth.verifyOTP(email:address,token:normalizeOrderNumber(code.text),type:OtpType.recovery);}
+     catch(_){widget.onRecovery?.call(false);rethrow;}
+     if(mounted)setState((){step=AuthStep.newPassword;password.clear();confirmPassword.clear();code.clear();});
+     break;
+    case AuthStep.newPassword:
+     await api.auth.updateUser(UserAttributes(password:secret));
+     await api.auth.signOut();
+     widget.onRecovery?.call(false);
+     if(mounted)setState((){step=AuthStep.login;password.clear();confirmPassword.clear();notice='Password updated. Sign in with your new password.';});
+     break;
+   }
+  } on AuthException catch(e){
+   if(mounted){
+    if(requested==AuthStep.login&&(e.code=='email_not_confirmed'||e.message.toLowerCase().contains('email not confirmed'))){
+     setState((){step=AuthStep.confirm;password.clear();error='Email not confirmed';});
+    }else{fail(e.message);}
+   }
+  } catch(_){fail('Unable to connect. Check your internet connection and try again.');}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ Future<void> resendCode()async{
+  if(busy||!codeStep)return;
+  if(!validAuthEmail(email.text)){fail('Enter a valid email address.');return;}
+  if(!canSend()){fail('Please wait 60 seconds before requesting another code.');return;}
+  setState(()=>busy=true);
+  try{
+   if(step==AuthStep.confirm){await api.auth.resend(type:OtpType.signup,email:email.text.trim());}
+   else{await api.auth.resetPasswordForEmail(email.text.trim());}
+   if(mounted)setState((){lastSent=DateTime.now();error='';notice='If the account exists, a new code has been sent.';});
+  }on AuthException catch(e){fail(e.message);}
+  catch(_){fail('Unable to connect. Check your internet connection and try again.');}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ Future<void> cancelRecovery()async{
+  if(busy)return;
+  setState(()=>busy=true);
+  try{await api.auth.signOut();widget.onRecovery?.call(false);if(mounted)setState((){step=AuthStep.login;password.clear();confirmPassword.clear();error='';notice='';});}
+  catch(_){fail('Unable to connect. Check your internet connection and try again.');}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ Widget passwordField(TextEditingController controller,String label,{bool confirmation=false})=>TextField(
+  controller:controller,enabled:!busy,obscureText:!showPassword,autocorrect:false,enableSuggestions:false,
+  autofillHints:register||reset?const [AutofillHints.newPassword]:const [AutofillHints.password],
+  textInputAction:TextInputAction.done,onSubmitted:(_)=>submit(),textDirection:TextDirection.ltr,
+  decoration:InputDecoration(labelText:tr(context,label),prefixIcon:const Icon(Icons.lock_outline),
+   suffixIcon:confirmation?null:IconButton(tooltip:tr(context,showPassword?'Hide password':'Show password'),onPressed:busy?null:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility))));
+ @override Widget build(BuildContext context)=>Scaffold(body:SafeArea(child:Center(child:ConstrainedBox(
+  constraints:const BoxConstraints(maxWidth:440),child:AutofillGroup(child:ListView(shrinkWrap:true,padding:const EdgeInsets.all(24),children:[
+   const Align(alignment:AlignmentDirectional.centerEnd,child:LanguageMenu()),const DotTailorLogo(),const SizedBox(height:20),
+   Tr(title,style:Theme.of(context).textTheme.headlineMedium),const SizedBox(height:8),
+   Tr(codeStep?'Enter the code from your email.':reset?'Choose a new password.':'Your tailoring business, organised.'),
+   const SizedBox(height:20),
+   if(register)...[TextField(controller:name,enabled:!busy,textCapitalization:TextCapitalization.words,decoration:InputDecoration(labelText:tr(context,'Your name'),prefixIcon:const Icon(Icons.person_outline))),const SizedBox(height:12)],
+   if(!reset)...[TextField(controller:email,enabled:!busy&&!codeStep,keyboardType:TextInputType.emailAddress,textCapitalization:TextCapitalization.none,autocorrect:false,autofillHints:const [AutofillHints.email],textDirection:TextDirection.ltr,decoration:InputDecoration(labelText:tr(context,'Email address'),prefixIcon:const Icon(Icons.email_outlined))),const SizedBox(height:12)],
+   if(passwordStep)passwordField(password,'Password'),
+   if(reset)...[const SizedBox(height:12),passwordField(confirmPassword,'Confirm password',confirmation:true)],
+   if(register||reset)const Padding(padding:EdgeInsets.only(top:8),child:Tr('Use at least 8 characters for your password.')),
+   if(codeStep)TextField(controller:code,enabled:!busy,keyboardType:TextInputType.number,textDirection:TextDirection.ltr,autofillHints:const [AutofillHints.oneTimeCode],onSubmitted:(_)=>submit(),decoration:InputDecoration(labelText:tr(context,'Email verification code'),prefixIcon:const Icon(Icons.pin_outlined))),
+   if(step==AuthStep.login)Align(alignment:AlignmentDirectional.centerEnd,child:TextButton(onPressed:busy?null:()=>move(AuthStep.forgot),child:const Tr('Forgot password?'))),
+   if(error.isNotEmpty)Text(translations.containsKey(error)?tr(context,error):localError(LanguageScope.of(context),error),style:TextStyle(color:Theme.of(context).colorScheme.error)),
+   if(notice.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(12),child:Tr(notice))),
+   const SizedBox(height:12),FilledButton(onPressed:busy?null:submit,child:Tr(busy?'Please wait…':actionLabel)),
+   if(step==AuthStep.login)OutlinedButton(onPressed:busy?null:()=>move(AuthStep.register),child:const Tr('Create an account'))
+   else if(reset)TextButton(onPressed:busy?null:cancelRecovery,child:const Tr('Cancel'))
+   else TextButton(onPressed:busy?null:()=>move(AuthStep.login),child:Tr(register?'Already registered? Sign in':'Back to sign in')),
+   if(codeStep)TextButton(onPressed:busy?null:resendCode,child:const Tr('Resend code')),
+   const SizedBox(height:16),const Center(child:Tr('A project by Dot Academy')),
+  ]))))));
 }
 class ShopGate extends StatefulWidget{const ShopGate({super.key});@override State<ShopGate> createState()=>_ShopGateState();}
 class _ShopGateState extends State<ShopGate>{List<RowData>? memberships;String? selected,error;bool busy=false;@override void initState(){super.initState();load();}Future<void> load() async{try{final uid=api.auth.currentUser!.id;final staff=rows(await api.from('shop_members').select('shop_id,role,display_name').eq('user_id',uid).eq('active',true));final workers=rows(await api.from('employees').select('shop_id,name').eq('user_id',uid).eq('active',true));final r=<RowData>[];for(final member in [...staff,...workers.where((w)=>!staff.any((m)=>m['shop_id']==w['shop_id'])).map((w)=>{...w,'role':'employee'})]){final shopData=await api.from('shops').select('name,currency,unit').eq('id',member['shop_id']).maybeSingle();if(shopData!=null)r.add({...member,'name':member['name']??(val(member,'display_name').isNotEmpty?member['display_name']:member['role']),'shops':shopData});}if(mounted)setState((){memberships=r;selected=r.length==1?r.first['shop_id'] as String:null;error=null;});}catch(e){if(mounted)setState(()=>error='$e');}}
- Future<void> setup(bool join) async{final d=await editFields(context,join?'Join a shop':'Create your shop',join?[const Field('code','Invitation code')]:[const Field('shop','Shop name'),const Field('name','Your name'),const Field('currency','Currency','AFN'),const Field('unit','Measurement unit','in',['in','cm'])]);if(d==null||!mounted)return;setState(()=>busy=true);try{if(join){await api.rpc('accept_invite',params:{'code':d['code']});await load();}else{final id=await api.rpc('v03_create_shop',params:{'n':d['shop'],'person':d['name'],'currency_code':d['currency']!.toUpperCase(),'measurement_unit':d['unit']});await load();if(mounted)setState(()=>selected=id.toString());}}catch(e){if(mounted)showError(context,e);}finally{if(mounted)setState(()=>busy=false);}}
+ Future<void> setup(bool join) async{final d=await editFields(context,join?'Join a shop':'Create your shop',join?[const Field('code','Invitation code')]:[const Field('shop','Shop name'),Field('name','Your name',(api.auth.currentUser?.userMetadata?['display_name']??'').toString()),const Field('currency','Currency','AFN'),const Field('unit','Measurement unit','in',['in','cm'])]);if(d==null||!mounted)return;setState(()=>busy=true);try{if(join){await api.rpc('accept_invite',params:{'code':d['code']});await load();}else{final id=await api.rpc('v03_create_shop',params:{'n':d['shop'],'person':d['name'],'currency_code':d['currency']!.toUpperCase(),'measurement_unit':d['unit']});await load();if(mounted)setState(()=>selected=id.toString());}}catch(e){if(mounted)showError(context,e);}finally{if(mounted)setState(()=>busy=false);}}
  @override Widget build(BuildContext context){if(selected!=null&&memberships!=null){final r=memberships!.where((m)=>m['shop_id']==selected).firstOrNull;if(r!=null)return Workspace(key:ValueKey(selected),member:r,onSwitch:()=>setState(()=>selected=null));}return Scaffold(appBar:AppBar(title:const Row(children:[DotTailorLogo(compact:true),SizedBox(width:10),Expanded(child:Tr('Your shops',overflow:TextOverflow.ellipsis))]),actions:[const LanguageMenu(),IconButton(onPressed:()=>api.auth.signOut(),icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(20),children:[if(error!=null)...[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:load,child:const Tr('Retry'))]else if(memberships==null)const Center(child:CircularProgressIndicator())else ...[for(final m in memberships!)Card(child:ListTile(title:Text('${m['shops']['name']}'),subtitle:Tr(val(m,'role')),onTap:()=>setState(()=>selected=m['shop_id'] as String))),FilledButton(onPressed:busy?null:()=>setup(false),child:const Tr('Create shop')),OutlinedButton(onPressed:busy?null:()=>setup(true),child:const Tr('Join with invitation'))]]));}}
 class Field{final String key,label,value;final List<String>? options;final bool required;const Field(this.key,this.label,[this.value='',this.options,this.required=true]);}
 // Wait for dismissal animations before starting another dialog or rebuilding the workspace.
