@@ -98,7 +98,7 @@ class _OrderEditorState extends State<OrderEditor>{
  DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in widget.measurements)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${orderValue(r,'created_at').split('T').first}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
  const SizedBox(height:12),
  if(record!=null)Card(child:ExpansionTile(title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
- if(record!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text)))else field(garment,'Garment'),
+ Padding(padding:const EdgeInsets.only(bottom:12),child:InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text))),
  StylePreferences(lang:lang,values:preferences,initiallyExpanded:true,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  field(notes,'Instructions',lines:4),
  DropdownButtonFormField<String>(initialValue:fabric,decoration:InputDecoration(labelText:tr(context,'Fabric provider')),items:[for(final f in ['Customer','Shop'])DropdownMenuItem(value:f,child:Tr(f))],onChanged:(v)=>setState(()=>fabric=v!)),
