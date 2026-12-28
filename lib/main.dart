@@ -579,7 +579,10 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  Future<void> invite(RowData e) async{try{final token=await api.rpc('create_invite',params:{'emp':e['id']});if(!mounted)return;await stableDialog<void>(context,(ctx)=>AlertDialog(title:const Tr('Invitation · valid 24 hours'),content:SelectableText('$token'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Tr('Close'))]));}catch(e){if(mounted)showError(context,e);}}
  Future<RowData?> pick(String title,List<RowData> list,String Function(RowData) label) =>stableDialog<RowData>(context,(ctx)=>SimpleDialog(title:Tr(title),children:[for(final r in list)SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,r),child:Tr(label(r))),if(list.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Tr('No records available'))]));
  Future<void> orderForm() async {
- final c=await pick('Select customer',customers.where((c)=>c['archived']!=true).toList(),(r)=>val(r,'name'));
+ final route=MaterialPageRoute<RowData>(builder:(_)=>OrderCustomerPage(
+ customers:()=>customers.where((c)=>c['archived']!=true).toList(),
+ onAdd:()=>customerForm()));
+ final c=await Navigator.of(context).push(route);await route.completed;
  if(c==null||!mounted)return;
  try{
  final m=await measurements(c);if(!mounted)return;
@@ -802,4 +805,52 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
      for(final o in orders.reversed.take(5))orderTile(o),
    ]);
  }
- @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,title:Row(children:[const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text('${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:Colors.white)))]),actions:[IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>const [PopupMenuItem(value:'switch',child:Tr('Switch shop')),PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):RefreshIndicator(onRefresh:refresh,child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(20,22,20,100),children:[Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),child:content()))])),floatingActionButton:busy||worker||tab==4||(!owner&&tab!=2)?null:FloatingActionButton.extended(onPressed:tab==2?()=>customerForm():tab==3?()=>employeeForm():orderForm,icon:const Icon(Icons.add),label:Tr(tab==2?'Customer':tab==3?'Employee':'Order')),bottomNavigationBar:worker?null:NavigationBar(selectedIndex:tab,onDestinationSelected:goTo,labelBehavior:NavigationDestinationLabelBehavior.alwaysShow,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr(context,'Home')),NavigationDestination(icon:const Icon(Icons.list_alt),label:tr(context,'Orders')),NavigationDestination(icon:const Icon(Icons.people_outline),label:tr(context,'Customers')),NavigationDestination(icon:const Icon(Icons.badge_outlined),label:tr(context,'Team')),NavigationDestination(icon:const Icon(Icons.bar_chart),label:tr(context,'Reports'))]));}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,title:Row(children:[const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text('${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:Colors.white)))]),actions:[IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>const [PopupMenuItem(value:'switch',child:Tr('Switch shop')),PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):RefreshIndicator(onRefresh:refresh,child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(20,22,20,100),children:[Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),child:content()))])),floatingActionButton:busy||worker||tab==0||tab==4||(!owner&&tab!=2)?null:FloatingActionButton.extended(onPressed:tab==2?()=>customerForm():tab==3?()=>employeeForm():orderForm,icon:const Icon(Icons.add),label:Tr(tab==2?'Customer':tab==3?'Employee':'Order')),bottomNavigationBar:worker?null:NavigationBar(selectedIndex:tab,onDestinationSelected:goTo,labelBehavior:NavigationDestinationLabelBehavior.alwaysShow,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr(context,'Home')),NavigationDestination(icon:const Icon(Icons.list_alt),label:tr(context,'Orders')),NavigationDestination(icon:const Icon(Icons.people_outline),label:tr(context,'Customers')),NavigationDestination(icon:const Icon(Icons.badge_outlined),label:tr(context,'Team')),NavigationDestination(icon:const Icon(Icons.bar_chart),label:tr(context,'Reports'))]));}
+
+
+class OrderCustomerPage extends StatefulWidget {
+ const OrderCustomerPage({super.key,required this.customers,required this.onAdd});
+ final List<RowData> Function() customers;
+ final Future<void> Function() onAdd;
+ @override State<OrderCustomerPage> createState()=>_OrderCustomerPageState();
+}
+class _OrderCustomerPageState extends State<OrderCustomerPage> {
+ String query='';
+ bool adding=false;
+ String searchLabel(BuildContext context){
+ final lang=LanguageScope.of(context);
+ return lang=='ps'?'د مشتري نوم یا شمېره':lang=='fa'?'نام یا شماره مشتری':'Customer name or phone';
+ }
+ @override Widget build(BuildContext context){
+ final q=query.trim().toLowerCase();
+ final list=widget.customers().where((c)=>val(c,'name').toLowerCase().contains(q)||val(c,'phone').contains(q)).toList();
+ return Scaffold(
+ appBar:AppBar(title:const Tr('New order')),
+ body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:600),child:Padding(
+ padding:const EdgeInsets.all(20),
+ child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+ LinearProgressIndicator(value:0.25,borderRadius:BorderRadius.circular(8)),
+ const SizedBox(height:24),
+ Text(tr(context,'Select customer'),style:Theme.of(context).textTheme.headlineSmall),
+ const SizedBox(height:16),
+ TextField(onChanged:(v)=>setState(()=>query=v),decoration:InputDecoration(hintText:searchLabel(context),prefixIcon:const Icon(Icons.search))),
+ const SizedBox(height:12),
+ OutlinedButton.icon(onPressed:adding?null:()async{
+ setState(()=>adding=true);
+ try{await widget.onAdd();}finally{if(mounted)setState(()=>adding=false);}
+ },icon:const Icon(Icons.person_add_outlined),label:const Tr('Add customer')),
+ const SizedBox(height:12),
+ Expanded(child:list.isEmpty?const Center(child:Tr('No records available')):ListView.builder(
+ itemCount:list.length,itemBuilder:(ctx,i){
+ final c=list[i];
+ return Card(child:ListTile(
+ enabled:!adding,
+ leading:const CircleAvatar(child:Icon(Icons.person_outline)),
+ title:Text(val(c,'name')),
+ subtitle:val(c,'phone').isEmpty?null:Text(val(c,'phone'),textDirection:TextDirection.ltr),
+ trailing:Icon(Directionality.of(ctx)==TextDirection.rtl?Icons.chevron_left:Icons.chevron_right),
+ onTap:adding?null:()=>Navigator.pop(context,c)));
+ })),
+ ]))))));
+ }
+}
