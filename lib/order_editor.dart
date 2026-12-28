@@ -1,0 +1,130 @@
+import 'package:flutter/material.dart';
+import 'localisation.dart';
+import 'garment_preferences.dart';
+import 'measurement_studio.dart';
+
+typedef OrderRow=Map<String,dynamic>;
+String orderDate(DateTime d)=>d.toIso8601String().substring(0,10);
+String orderValue(OrderRow r,String k)=>(r[k]??'').toString();
+String? orderValidation(String quantity,String total,String advance){
+ final q=int.tryParse(quantity.trim());
+ final p=num.tryParse(total.trim());
+ final a=num.tryParse(advance.trim());
+ if(q==null||q<1||q>1000)return 'Quantity must be between 1 and 1000.';
+ if(p==null||!p.isFinite||p<0||a==null||!a.isFinite||a<0)return 'Enter valid non-negative amounts.';
+ if(a>p)return 'Advance cannot exceed total price.';
+ return null;
+}
+class OrderEditor extends StatefulWidget{
+ final String customer,currency;
+ final List<OrderRow> measurements,employees;
+ const OrderEditor({super.key,required this.customer,required this.currency,required this.measurements,required this.employees});
+ @override State<OrderEditor> createState()=>_OrderEditorState();
+}
+class _OrderEditorState extends State<OrderEditor>{
+ final form=GlobalKey<FormState>();
+ final garment=TextEditingController(text:'Perahan Tunban');
+ final quantity=TextEditingController(text:'1');
+ final total=TextEditingController(text:'0');
+ final advance=TextEditingController(text:'0');
+ final notes=TextEditingController();
+ DateTime due=DateUtils.dateOnly(DateTime.now());
+ String? measurement,employee;
+ String fabric='Customer';
+ int step=0;
+ bool closing=false,initialised=false;
+ OrderRow? get chosen=>widget.measurements.where((r)=>r['id']==measurement).firstOrNull;
+ @override void didChangeDependencies(){
+ super.didChangeDependencies();
+ if(!initialised){initialised=true;if(widget.measurements.isNotEmpty)selectMeasurement(orderValue(widget.measurements.first,'id'));}
+ }
+ void selectMeasurement(String? id){
+ measurement=id;
+ final record=chosen;
+ garment.text=record==null?'Perahan Tunban':orderValue(record,'garment');
+ notes.text=record==null?'':StyleNote.decode(orderValue(record,'notes')).display(LanguageScope.of(context));
+ }
+ @override void dispose(){for(final c in [garment,quantity,total,advance,notes]){c.dispose();}super.dispose();}
+ String? get problem=>orderValidation(quantity.text,total.text,advance.text);
+ double get balance=>(double.tryParse(total.text)??0)-(double.tryParse(advance.text)??0);
+ Future<void> chooseDate()async{
+ final now=DateUtils.dateOnly(DateTime.now());
+ final picked=await showDatePicker(context:context,initialDate:due,firstDate:now.subtract(const Duration(days:365)),lastDate:now.add(const Duration(days:3650)));
+ if(picked!=null&&mounted)setState(()=>due=picked);
+ }
+ void proceed(){
+ if(closing)return;
+ if(step==0&&garment.text.trim().isEmpty){message('Required');return;}
+ if(step==1&&problem!=null){message(problem!);return;}
+ if(step<2){FocusScope.of(context).unfocus();setState(()=>step++);return;}
+ if(problem!=null||garment.text.trim().isEmpty){message(problem??'Required');return;}
+ closing=true;
+ Navigator.pop(context,<String,dynamic>{'g':garment.text.trim(),'q':int.parse(quantity.text.trim()),'d':orderDate(due),'p':num.parse(total.text.trim()),'a':num.parse(advance.text.trim()),'f':fabric,'n':notes.text.trim(),'m':measurement,'e':employee});
+ }
+ void message(String key)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Tr(key)));
+ Widget field(TextEditingController c,String label,{bool number=false,int lines=1,bool readOnly=false})=>Padding(padding:const EdgeInsets.only(bottom:12),child:TextFormField(controller:c,readOnly:readOnly,maxLines:lines,keyboardType:number?const TextInputType.numberWithOptions(decimal:true):TextInputType.text,textDirection:number?TextDirection.ltr:null,decoration:InputDecoration(labelText:tr(context,label)),onChanged:(_)=>setState((){})));
+ Widget pair(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[Expanded(child:Tr(label)),Flexible(child:Text(value,textAlign:TextAlign.end))]));
+ @override Widget build(BuildContext context){
+ final lang=LanguageScope.of(context);
+ final record=chosen;
+ final selectedEmployee=widget.employees.where((e)=>e['id']==employee).firstOrNull;
+ return Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(16),children:[
+ Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
+ const SizedBox(height:12),
+ Row(children:[for(int i=0;i<3;i++)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:LinearProgressIndicator(value:i<=step?1:0,minHeight:6)))]),
+ const SizedBox(height:16),
+ Tr(['Garment and measurements','Delivery and payment','Review order'][step],style:Theme.of(context).textTheme.titleLarge),
+ const SizedBox(height:16),
+ if(step==0)...[
+ DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in widget.measurements)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${orderValue(r,'created_at').split('T').first}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
+ const SizedBox(height:12),
+ if(record!=null)Card(child:ExpansionTile(title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
+ field(garment,'Garment',readOnly:record!=null),
+ field(notes,'Instructions',lines:4),
+ DropdownButtonFormField<String>(initialValue:fabric,decoration:InputDecoration(labelText:tr(context,'Fabric provider')),items:[for(final f in ['Customer','Shop'])DropdownMenuItem(value:f,child:Tr(f))],onChanged:(v)=>setState(()=>fabric=v!)),
+ ]else if(step==1)...[
+ field(quantity,'Quantity',number:true),
+ OutlinedButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today),label:Text('${tr(context,'Due')}: ${orderDate(due)}')),
+ const SizedBox(height:12),
+ DropdownButtonFormField<String>(initialValue:employee??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Assign employee (optional)')),items:[DropdownMenuItem(value:'',child:Tr('Unassigned')),for(final e in widget.employees)DropdownMenuItem(value:orderValue(e,'id'),child:Text(orderValue(e,'name')))],onChanged:(v)=>setState(()=>employee=v==''?null:v)),
+ const SizedBox(height:12),
+ field(total,'Total price',number:true),field(advance,'Advance payment',number:true),
+ Card(child:Padding(padding:const EdgeInsets.all(16),child:pair('Balance','${widget.currency} ${balance.toStringAsFixed(2)}'))),
+ if(problem!=null)Tr(problem!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+ ]else...[
+ Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
+ pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',quantity.text),
+ pair('Due',orderDate(due)),pair('Employee',selectedEmployee==null?tr(context,'Unassigned'):orderValue(selectedEmployee,'name')),
+ pair('Fabric provider',tr(context,fabric)),pair('Measurements',record==null?tr(context,'No measurements'):tr(context,'Measurements attached')),
+ const Divider(),pair('Total price','${widget.currency} ${total.text}'),pair('Advance payment','${widget.currency} ${advance.text}'),pair('Balance','${widget.currency} ${balance.toStringAsFixed(2)}'),
+ if(notes.text.isNotEmpty)...[const Divider(),const Tr('Instructions'),Text(notes.text)]
+ ]))),
+ ],
+ ])),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+ if(step>0)...[Expanded(child:OutlinedButton(onPressed:()=>setState(()=>step--),child:const Tr('Back'))),const SizedBox(width:12)],
+ Expanded(child:FilledButton(onPressed:proceed,child:Tr(step==2?'Create order':'Next')))
+ ]))));
+ }
+}
+
+class ProductionProgress extends StatelessWidget{
+ final String status;
+ const ProductionProgress({super.key,required this.status});
+ static const stages=['New','Assigned','Cutting','Stitching','Finishing','Quality check','Ready','Delivered'];
+ @override Widget build(BuildContext context){
+ final current=stages.indexOf(status);
+ final colors=Theme.of(context).colorScheme;
+ return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ const Tr('Production progress'),
+ const SizedBox(height:8),
+ if(current<0)Tr(status)else...[
+ LinearProgressIndicator(value:(current+1)/stages.length,minHeight:8),
+ const SizedBox(height:8),
+ for(int i=0;i<stages.length;i++)Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Row(children:[
+ Icon(i<current?Icons.check_circle:i==current?Icons.radio_button_checked:Icons.radio_button_unchecked,color:i<=current?colors.primary:colors.outline,size:18),
+ const SizedBox(width:8),Expanded(child:Tr(stages[i],style:TextStyle(fontWeight:i==current?FontWeight.bold:FontWeight.normal)))
+ ])),
+ ]
+ ])));
+ }
+}
