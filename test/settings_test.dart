@@ -13,7 +13,7 @@ void main(){
   await tester.binding.setSurfaceSize(const Size(320,640));
   addTearDown(()=>tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(LanguageScope(language:'ps',child:MaterialApp(home:Directionality(textDirection:TextDirection.rtl,child:TailorSettings(
-    shopName:'Zia',currency:'AFN',unit:'in',accountName:'Khan',email:'',role:'employee',canEditShop:false,onSaveShop:(_,_)async{},
+    shopName:'Zia',currency:'AFN',unit:'in',accountName:'Khan',email:'',role:'employee',canEditShop:false,onSaveShop:(_name,_unit)async{},
   )))));
   await tester.pumpAndSettle();
   expect(find.text('تنظیمات'),findsOneWidget);
