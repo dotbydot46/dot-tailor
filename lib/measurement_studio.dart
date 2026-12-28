@@ -41,12 +41,12 @@ class _StudioState extends State<MeasurementStudio> {
  late final TextEditingController notes,garment;
  final form=GlobalKey<FormState>();
  late final Map<String,String> preferences;
- String get lang=>LanguageScope.of(context); int selected=0; bool trousers=false,advanced=false;
+ String get lang=>LanguageScope.of(context); int selected=0; bool trousers=false,advanced=false,saving=false;
  String label(List<String> f)=>f[lang=='ps'?2:lang=='fa'?3:1];
  @override void initState(){super.initState();inputs={for(final f in tailorFields) f[0]:TextEditingController(text:widget.old[f[0]]?.toString()??''),for(final e in widget.old.entries) if(!tailorFields.any((f)=>f[0]==e.key)) e.key.toString():TextEditingController(text:e.value.toString())};final saved=StyleNote.decode(widget.notes);preferences=Map.of(saved.preferences);notes=TextEditingController(text:saved.notes);garment=TextEditingController(text:widget.garment);}
  @override void dispose(){for(final c in inputs.values){c.dispose();}notes.dispose();garment.dispose();super.dispose();}
  String? validate(String? v){if(v==null||v.trim().isEmpty)return null;return parseMeasurement(v)==null?tr(context,'Use a positive number'):null;}
- void save(){if(!form.currentState!.validate())return;final values=<String,num>{};for(final e in inputs.entries){final v=e.value.text.trim();if(v.isEmpty)continue;if(validate(v)!=null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Check measurements in both garment tabs')));return;}values[e.key]=parseMeasurement(v)!;}if(values.isEmpty||garment.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter garment and at least one measurement')));return;}FocusScope.of(context).unfocus();Navigator.pop(context,{'values':values,'garment':garment.text.trim(),'notes':StyleNote(notes.text,preferences).encode()});}
+ void save(){if(saving||!(ModalRoute.of(context)?.isCurrent??false))return;if(!form.currentState!.validate())return;final values=<String,num>{};for(final e in inputs.entries){final v=e.value.text.trim();if(v.isEmpty)continue;if(validate(v)!=null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Check all measurements before saving.')));return;}values[e.key]=parseMeasurement(v)!;}if(values.isEmpty||garment.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter garment and at least one measurement')));return;}saving=true;FocusScope.of(context).unfocus();Navigator.pop(context,{'values':values,'garment':garment.text.trim(),'notes':StyleNote(notes.text,preferences).encode()});}
  Widget measurementInput(int i,{bool quick=false})=>Padding(padding:const EdgeInsets.only(top:10),child:TextFormField(
  key:ValueKey(tailorFields[i][0]),controller:inputs[tailorFields[i][0]],keyboardType:TextInputType.text,textDirection:TextDirection.ltr,
  onTap:()=>setState((){selected=i;trousers=i>=12;}),validator:validate,
