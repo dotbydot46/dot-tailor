@@ -25,6 +25,9 @@ select pg_temp.assert_true((select count(*)=0 from public.customers),'employee c
 select pg_temp.assert_denied(format('select public.change_status(%L,%L,%L)',:'shop_a',:'order_id','Ready'),'employee cannot approve');
 select public.change_status(:'shop_a',:'order_id','Cutting');
 select public.change_status(:'shop_a',:'order_id','Stitching');
+select pg_temp.assert_denied(format('select public.change_status(%L,%L,%L)',:'shop_a',:'order_id','Finishing'),'cannot skip trouser stitching');
+select public.change_status(:'shop_a',:'order_id','Trouser stitching');
+select pg_temp.assert_true((select status='Trouser stitching' from public.my_jobs(:'shop_a') where id=:'order_id'),'worker sees trouser stitching');
 select public.change_status(:'shop_a',:'order_id','Finishing');
 select public.change_status(:'shop_a',:'order_id','Quality check');
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);

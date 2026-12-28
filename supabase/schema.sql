@@ -1,5 +1,6 @@
--- Dot Tailor initial database schema. Apply to a NEW dedicated Supabase project.
--- Reviewable SQL bootstrap, not a generated CLI migration.
+-- Legacy standalone schema for test/sql/workflow.sql only.
+-- This is not the mobile v03 bootstrap. Never apply it over the pilot.
+-- See docs/database-pilot.md for the active workflow.
 begin;
 create schema if not exists private;
 revoke all on schema private from public;
@@ -40,7 +41,7 @@ create table public.orders (
  id uuid primary key default gen_random_uuid(), number bigint generated always as identity unique,
  shop_id uuid not null, customer_id uuid not null, garment text not null check(length(trim(garment))>0), quantity integer not null check(quantity>0),
  due_date date not null, employee_id uuid, price numeric(12,2) not null check(price>=0), fabric text not null check(fabric in ('Customer','Shop')),
- notes text not null default '', snapshot jsonb, status text not null default 'New' check(status in ('New','Assigned','Cutting','Stitching','Finishing','Quality check','Ready','Delivered','Cancelled')),
+ notes text not null default '', snapshot jsonb, status text not null default 'New' check(status in ('New','Assigned','Cutting','Stitching','Trouser stitching','Finishing','Quality check','Ready','Delivered','Cancelled')),
  contacted_at timestamptz, created_at timestamptz not null default now(),
  unique(shop_id,id), foreign key(shop_id,customer_id) references public.customers(shop_id,id), foreign key(shop_id,employee_id) references public.employees(shop_id,id)
 );
@@ -143,8 +144,8 @@ create function private.change_status(s uuid,o uuid,n text) returns void languag
  if auth.uid() is null then raise exception 'Authentication required';end if;
  role_name:=private.member_role(s); if role_name is null then raise exception 'Not authorized';end if;
  select * into r from public.orders where id=o and shop_id=s for update; if not found then raise exception 'Order unavailable';end if;
- if role_name='employee' and (not exists(select 1 from public.employees where id=r.employee_id and shop_id=s and user_id=auth.uid() and active) or n not in ('Cutting','Stitching','Finishing','Quality check')) then raise exception 'Not authorized'; end if;
- expected:=case r.status when 'Assigned' then 'Cutting' when 'Cutting' then 'Stitching' when 'Stitching' then 'Finishing' when 'Finishing' then 'Quality check' when 'Quality check' then 'Ready' when 'Ready' then 'Delivered' else null end;
+ if role_name='employee' and (not exists(select 1 from public.employees where id=r.employee_id and shop_id=s and user_id=auth.uid() and active) or n not in ('Cutting','Stitching','Trouser stitching','Finishing','Quality check')) then raise exception 'Not authorized'; end if;
+ expected:=case r.status when 'Assigned' then 'Cutting' when 'Cutting' then 'Stitching' when 'Stitching' then 'Trouser stitching' when 'Trouser stitching' then 'Finishing' when 'Finishing' then 'Quality check' when 'Quality check' then 'Ready' when 'Ready' then 'Delivered' else null end;
  if n is null or (n is distinct from expected and not (r.status='Quality check' and n='Finishing' and role_name in ('owner','manager')) and not (n='Cancelled' and r.status not in ('Delivered','Cancelled') and role_name='owner' and not exists(select 1 from public.payments where order_id=o))) then raise exception 'Invalid status transition'; end if;
  update public.orders set status=n where id=o;insert into public.order_events(shop_id,order_id,event) values(s,o,n);
 end$$;

@@ -52,7 +52,24 @@ jobs:
           s=p.read_text()
           if 'android.permission.INTERNET' not in s:
               s=s.replace('<application', '<uses-permission android:name="android.permission.INTERNET" />\n    <application',1)
-              p.write_text(s)
+          # Flutter's built-in router must not consume auth links; app_links handles them.
+          marker='<meta-data android:name="flutter_deeplinking_enabled" android:value="false" />'
+          filters='''<intent-filter>
+              <action android:name="android.intent.action.VIEW" />
+              <category android:name="android.intent.category.DEFAULT" />
+              <category android:name="android.intent.category.BROWSABLE" />
+              <data android:scheme="com.dotbydot.dottailor" android:host="auth-callback" android:path="/confirm" />
+          </intent-filter>
+          <intent-filter>
+              <action android:name="android.intent.action.VIEW" />
+              <category android:name="android.intent.category.DEFAULT" />
+              <category android:name="android.intent.category.BROWSABLE" />
+              <data android:scheme="com.dotbydot.dottailor" android:host="auth-callback" android:path="/recovery" />
+          </intent-filter>'''
+          assert '</activity>' in s
+          if 'com.dotbydot.dottailor' not in s:
+              s=s.replace('</activity>',marker+'\n'+filters+'\n</activity>',1)
+          p.write_text(s)
           PY
       - name: Generate Dot Tailor launcher branding
         run: |

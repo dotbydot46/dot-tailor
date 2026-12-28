@@ -1,7 +1,7 @@
 name: dot_tailor
 description: Dot Tailor mobile workspace — initial development build.
 publish_to: none
-version: 0.6.1-dev+13
+version: 0.6.5-dev+17
 environment:
   sdk: '>=3.5.0 <4.0.0'
 dependencies:
@@ -9,6 +9,7 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  app_links: 7.2.2
   shared_preferences: 2.5.3
   supabase_flutter: 2.15.0
   uuid: 4.5.1

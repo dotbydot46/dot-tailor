@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:app_links/app_links.dart';
 import 'brand_logo.dart';
 import 'measurement_studio.dart';
 import 'garment_preferences.dart';
@@ -11,7 +12,7 @@ import 'package:uuid/uuid.dart';
 
 const url = String.fromEnvironment('SUPABASE_URL');
 const key = String.fromEnvironment('SUPABASE_KEY');
-const stages = ['New','Assigned','Cutting','Stitching','Finishing','Quality check','Ready','Delivered'];
+const stages = ['New','Assigned','Cutting','Stitching','Trouser stitching','Finishing','Quality check','Ready','Delivered'];
 const measurementFields = ['Neck','Shoulder','Chest','Waist','Hip','Sleeve length','Arm circumference','Cuff','Shirt length','Trouser length','Thigh','Knee','Ankle','Inside leg'];
 SupabaseClient get api => Supabase.instance.client;
 typedef RowData = Map<String,dynamic>;
@@ -24,7 +25,7 @@ String? nextStatus(String status) {final i=stages.indexOf(status);return i>=0&&i
 Future<void> main() async {
  WidgetsFlutterBinding.ensureInitialized();
  await loadLanguage();
- if(url.isNotEmpty&&key.isNotEmpty) await Supabase.initialize(url:url,publishableKey:key);
+ if(url.isNotEmpty&&key.isNotEmpty) await Supabase.initialize(url:url,publishableKey:key,authOptions:const FlutterAuthClientOptions(authFlowType:AuthFlowType.pkce,detectSessionInUri:false));
  runApp(const DotTailor());
 }
 const dotNavy = Color(0xff172d3c);
@@ -32,10 +33,11 @@ const dotTeal = Color(0xff106e68);
 const dotMint = Color(0xff25d6b3);
 const dotPale = Color(0xffeaf5f2);
 
-ThemeData dotTheme(Brightness brightness) {
+ThemeData dotTheme(Brightness brightness,{bool rtl=false}) {
   final dark = brightness == Brightness.dark;
   final colors = ColorScheme.fromSeed(seedColor: dotTeal, brightness: brightness);
   final base = ThemeData(useMaterial3: true, colorScheme: colors);
+  final type = base.textTheme; // Do not scale nullable framework font sizes with TextTheme.apply.
   final outline = OutlineInputBorder(borderRadius: BorderRadius.circular(14),
     borderSide: BorderSide(color: colors.outlineVariant));
   return base.copyWith(
@@ -55,19 +57,23 @@ ThemeData dotTheme(Brightness brightness) {
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
       backgroundColor: dotTeal, foregroundColor: Colors.white, elevation: 3,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18)))),
-    navigationBarTheme: NavigationBarThemeData(height: 72, elevation: 0,
+    navigationBarTheme: NavigationBarThemeData(height: 76, elevation: 0,
+      labelTextStyle: WidgetStatePropertyAll(base.textTheme.labelSmall?.copyWith(fontSize:11,fontWeight:FontWeight.w600)),
       backgroundColor: colors.surface, indicatorColor: dark ? colors.secondaryContainer : dotPale),
     dialogTheme: DialogThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24))),
-    textTheme: base.textTheme.copyWith(
-      headlineMedium: base.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-      titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-      titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+    textTheme: type.copyWith(
+      headlineMedium: type.headlineMedium?.copyWith(fontWeight: FontWeight.w700,height:rtl?1.4:null),
+      titleLarge: type.titleLarge?.copyWith(fontWeight: FontWeight.w700,height:rtl?1.4:null),
+      titleMedium: type.titleMedium?.copyWith(fontWeight: FontWeight.w600,height:rtl?1.4:null),
+      bodyLarge: type.bodyLarge?.copyWith(height:rtl?1.5:null),
+      bodyMedium: type.bodyMedium?.copyWith(height:rtl?1.5:null),
+      bodySmall: type.bodySmall?.copyWith(height:rtl?1.5:null)),
   );
 }
 
 class DotTailor extends StatelessWidget {
  const DotTailor({super.key});
- @override Widget build(BuildContext context) => ValueListenableBuilder<String>(valueListenable:appLanguage,builder:(context,lang,_)=>LanguageScope(language:lang,child:MaterialApp(
+ @override Widget build(BuildContext context) => ValueListenableBuilder<String>(valueListenable:appLanguage,builder:(context,lang,_)=>LanguageScope(language:lang,child:ValueListenableBuilder<ThemeMode>(valueListenable:appTheme,builder:(context,mode,_)=>MaterialApp(
    // Flutter's built-in controls do not fully support Pashto; use Persian for framework strings only.
    // App labels still use LanguageScope('ps') and RTL.
    locale: Locale(lang=='ps'?'fa':lang),
@@ -75,126 +81,272 @@ class DotTailor extends StatelessWidget {
    localizationsDelegates: GlobalMaterialLocalizations.delegates,
    builder: (context,child)=>Directionality(textDirection:lang=='en'?TextDirection.ltr:TextDirection.rtl,child:child!),
    title: 'Dot Tailor', debugShowCheckedModeBanner: false,
-   theme: dotTheme(Brightness.light), darkTheme: dotTheme(Brightness.dark),
+   theme: dotTheme(Brightness.light,rtl:lang!='en'), darkTheme: dotTheme(Brightness.dark,rtl:lang!='en'), themeMode:mode,
    home: url.isEmpty || key.isEmpty
      ? const Scaffold(body: Center(child: Padding(padding: EdgeInsets.all(24),
        child: Tr('Dot Tailor needs a dedicated Supabase URL and publishable key. See README setup instructions.'))))
      : const AuthGate(),
- )));
+ ))));
 }
 
-class AuthGate extends StatefulWidget {const AuthGate({super.key});@override State<AuthGate> createState()=>_AuthGateState();}
-class _AuthGateState extends State<AuthGate>{StreamSubscription<AuthState>? sub;Session? session;@override void initState(){super.initState();session=api.auth.currentSession;sub=api.auth.onAuthStateChange.listen((e){if(!mounted)return;final changed=session?.user.id!=e.session?.user.id;session=e.session;if(changed){FocusManager.instance.primaryFocus?.unfocus();setState((){});}});}@override void dispose(){sub?.cancel();super.dispose();}@override Widget build(BuildContext context)=>session==null?const Login():ShopGate(key:ValueKey(session!.user.id));}
-class Login extends StatefulWidget{const Login({super.key});@override State<Login> createState()=>_LoginState();}
+const minPasswordLength=8;
+bool validAuthEmail(String email)=>RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim());
+bool validNewPassword(String password)=>password.length>=minPasswordLength;
+const authScheme='com.dotbydot.dottailor';
+const authHost='auth-callback';
+const confirmRedirect='$authScheme://$authHost/confirm';
+const recoveryRedirect='$authScheme://$authHost/recovery';
+bool isDotAuthCallback(Uri uri)=>uri.scheme==authScheme&&uri.host==authHost&&
+ uri.userInfo.isEmpty&&!uri.hasPort&&(uri.path=='/confirm'||uri.path=='/recovery');
+String? authCallbackCode(Uri uri){
+ if(!isDotAuthCallback(uri)||uri.queryParameters.containsKey('error')||uri.queryParameters.containsKey('error_code')||uri.fragment.isNotEmpty)return null;
+ final codes=uri.queryParametersAll['code'];
+ return codes!=null&&codes.length==1&&codes.single.isNotEmpty?codes.single:null;
+}
+
+class AuthGate extends StatefulWidget {
+ const AuthGate({super.key});
+ @override State<AuthGate> createState()=>_AuthGateState();
+}
+class _AuthGateState extends State<AuthGate>{
+ StreamSubscription<AuthState>? sub;
+ StreamSubscription<Uri>? links;
+ Session? session;
+ bool recovery=false,checkingInitial=true,exchanging=false;
+ Uri? lastLink;
+ String callbackNotice='';
+ @override void initState(){
+  super.initState();session=api.auth.currentSession;
+  sub=api.auth.onAuthStateChange.listen((e){
+   if(!mounted)return;
+   setState((){
+    session=e.session;
+    if(e.event==AuthChangeEvent.passwordRecovery)recovery=true;
+    if(e.event==AuthChangeEvent.signedOut)recovery=false;
+   });
+  },onError:(Object error){if(mounted)setState(()=>callbackNotice='Unable to connect. Check your internet connection and try again.');});
+  final appLinks=AppLinks();
+  links=appLinks.uriLinkStream.listen((uri){unawaited(handleLink(uri));},onError:(Object error){if(mounted)setState(()=>callbackNotice='Unable to open the email link. Request a new link.');});
+  unawaited(initialLink(appLinks));
+ }
+ Future<void> initialLink(AppLinks appLinks)async{
+  try{final uri=await appLinks.getInitialLink();if(uri!=null&&mounted)await handleLink(uri);}
+  catch(_){if(mounted)setState(()=>callbackNotice='Unable to open the email link. Request a new link.');}
+  finally{if(mounted)setState(()=>checkingInitial=false);}
+ }
+ Future<void> handleLink(Uri uri)async{
+  if(!mounted||!isDotAuthCallback(uri)||uri==lastLink||exchanging)return;
+  // Never accept bearer tokens from a custom-scheme URI. Exchange only a PKCE
+  // code bound to the verifier on this device. A path alone cannot grant access.
+  lastLink=uri;
+  final code=authCallbackCode(uri);
+  if(code==null){
+   if(session==null)setState(()=>callbackNotice=uri.path=='/confirm'?'Return to sign in after confirming your email.':'Unable to open the email link. Request a new link.');
+   return;
+  }
+  // Do not let an incoming link silently replace an active shop session.
+  if(session!=null)return;
+  setState((){exchanging=true;callbackNotice='';});
+  try{
+   await api.auth.exchangeCodeForSession(code);
+   if(!mounted)return;
+   final verified=api.auth.currentSession;
+   if(verified==null)throw StateError('No verified session');
+   setState((){session=verified;recovery=recovery||uri.path=='/recovery';});
+  }catch(_){
+   if(mounted)setState(()=>callbackNotice='Unable to open the email link. Request a new link.');
+  }finally{if(mounted)setState(()=>exchanging=false);}
+ }
+ @override void dispose(){links?.cancel();sub?.cancel();super.dispose();}
+ @override Widget build(BuildContext context){
+  if(checkingInitial||exchanging)return const Scaffold(body:Center(child:CircularProgressIndicator()));
+  return session==null||recovery
+   ? Login(recoverySession:recovery&&session!=null,callbackNotice:callbackNotice,onRecovery:(value){if(mounted)setState(()=>recovery=value);})
+   : ShopGate(key:ValueKey(session!.user.id));
+ }
+}
+enum AuthStep {login,register,confirm,forgot,recoveryLink,newPassword}
+class Login extends StatefulWidget{
+ final bool recoverySession;
+ final ValueChanged<bool>? onRecovery;
+ final String callbackNotice;
+ final AuthStep initialStep;
+ const Login({super.key,this.recoverySession=false,this.onRecovery,this.callbackNotice='',this.initialStep=AuthStep.login});
+ @override State<Login> createState()=>_LoginState();
+}
 class _LoginState extends State<Login> {
-  final email = TextEditingController();
-  final password = TextEditingController();
-  bool busy = false, register = false, showPassword = false;
-  String error = '', notice = '';
-
-  @override
-  void dispose() {
-    email.dispose();
-    password.dispose();
-    super.dispose();
-  }
-
-  Future<void> submit() async {
-    if (busy) return;
-    final address = email.text.trim();
-    final secret = password.text;
-    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(address) ||
-        (register ? secret.length < 10 : secret.isEmpty)) {
-      setState(() {
-        notice = '';
-        error = register
-            ? 'Enter a valid email and a password of at least 10 characters.'
-            : 'Enter your email and password.';
-      });
-      return;
-    }
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() { busy = true; error = ''; notice = ''; });
-    try {
-      if (register) {
-        final result = await api.auth.signUp(email: address, password: secret);
-        if (result.session == null && mounted) {
-          setState(() {
-            register = false;
-            password.clear();
-            notice = 'If registration is accepted, check your email for a confirmation link, then return here to sign in.';
-          });
-        }
-      } else {
-        await api.auth.signInWithPassword(email: address, password: secret);
-      }
-    } on AuthException catch (e) {
-      if (mounted) setState(() => error = e.message);
-    } catch (_) {
-      if (mounted) setState(() => error = 'Unable to connect. Check your internet connection and try again.');
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(child: Center(child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 440),
-      child: AutofillGroup(child: ListView(
-        shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
-          const Align(alignment:AlignmentDirectional.centerEnd,child:LanguageMenu()),
-          const DotTailorLogo(),
-          const SizedBox(height: 24),
-          Tr(register ? 'Create your account' : 'Welcome to Dot Tailor',
-              style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 8),
-          const Tr('Your tailoring business, organised.'),
-          const SizedBox(height: 24),
-          TextField(
-            controller: email, enabled: !busy,
-            keyboardType: TextInputType.emailAddress,
-            textCapitalization: TextCapitalization.none,
-            autocorrect: false,
-            autofillHints: const [AutofillHints.email],
-            textInputAction: TextInputAction.next,
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: tr(context,'Email address'), prefixIcon: const Icon(Icons.email_outlined)),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: password, enabled: !busy, obscureText: !showPassword,
-            autocorrect: false, enableSuggestions: false,
-            autofillHints: register ? const [AutofillHints.newPassword] : const [AutofillHints.password],
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => submit(),
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: tr(context,'Password'), prefixIcon: const Icon(Icons.lock_outline),
-              suffixIcon: IconButton(tooltip: tr(context,showPassword ? 'Hide password' : 'Show password'),
-                onPressed: () => setState(() => showPassword = !showPassword),
-                icon: Icon(showPassword ? Icons.visibility_off : Icons.visibility))),
-          ),
-          const SizedBox(height: 12),
-          if (error.isNotEmpty) Tr(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          if (notice.isNotEmpty) Card(child: Padding(padding: const EdgeInsets.all(12), child: Tr(notice))),
-          const SizedBox(height: 8),
-          FilledButton(onPressed: busy ? null : submit,
-              child: Tr(busy ? 'Please wait…' : register ? 'Register' : 'Sign in')),
-          TextButton(onPressed: busy ? null : () => setState(() {
-            register = !register; error = ''; notice = ''; password.clear(); showPassword = false;
-          }), child: Tr(register ? 'Already registered? Sign in' : 'Create an account')),
-          const SizedBox(height: 16),
-          const Tr('Development pilot · Use fictional shop records only. Phone login and password recovery will be added after testing.',
-              style: TextStyle(fontSize: 12)),
-        ],
-      )),
-    ))),
-  );
+ final email=TextEditingController(),password=TextEditingController(),confirmPassword=TextEditingController(),name=TextEditingController();
+ AuthStep step=AuthStep.login;
+ bool busy=false,showPassword=false;
+ String error='',notice='';
+ DateTime? lastSent;
+ bool get register=>step==AuthStep.register;
+ bool get reset=>step==AuthStep.newPassword;
+ bool get linkStep=>step==AuthStep.confirm||step==AuthStep.recoveryLink;
+ bool get passwordStep=>step==AuthStep.login||register||reset;
+ @override void initState(){super.initState();step=widget.recoverySession?AuthStep.newPassword:widget.initialStep;notice=widget.callbackNotice;}
+ @override void didUpdateWidget(Login oldWidget){super.didUpdateWidget(oldWidget);if(widget.recoverySession&&!oldWidget.recoverySession){step=AuthStep.newPassword;password.clear();confirmPassword.clear();}if(widget.callbackNotice!=oldWidget.callbackNotice&&widget.callbackNotice.isNotEmpty){notice=widget.callbackNotice;}}
+ @override void dispose(){for(final c in [email,password,confirmPassword,name]){c.dispose();}super.dispose();}
+ void move(AuthStep target){if(busy)return;setState((){step=target;error='';notice='';password.clear();confirmPassword.clear();showPassword=false;});}
+ String get title=>switch(step){
+  AuthStep.login=>'Welcome to Dot Tailor',AuthStep.register=>'Create your account',AuthStep.confirm=>'Confirm your email',
+  AuthStep.forgot=>'Forgot password?',AuthStep.recoveryLink=>'Check your email',AuthStep.newPassword=>'Set new password',
+ };
+ String get actionLabel=>switch(step){
+  AuthStep.login=>'Sign in',AuthStep.register=>'Register',AuthStep.confirm=>'Back to sign in',
+  AuthStep.forgot=>'Send reset link',AuthStep.recoveryLink=>'Back to sign in',AuthStep.newPassword=>'Save password',
+ };
+ void fail(String key){if(mounted)setState((){error=key;notice='';});}
+ bool canSend()=>lastSent==null||DateTime.now().difference(lastSent!).inSeconds>=60;
+ Future<void> submit() async {
+  if(busy)return;
+  if(linkStep){move(AuthStep.login);return;}
+  final address=email.text.trim(),secret=password.text;
+  if(!reset&&!validAuthEmail(address)){fail('Enter a valid email address.');return;}
+  if(register&&name.text.trim().isEmpty){fail('Enter your name.');return;}
+  if((register||reset)&&!validNewPassword(secret)){fail('Use at least 8 characters for your password.');return;}
+  if(step==AuthStep.login&&secret.isEmpty){fail('Enter your email and password.');return;}
+  if(reset&&secret!=confirmPassword.text){fail('Passwords do not match.');return;}
+  if((register||step==AuthStep.forgot)&&!canSend()){fail('Please wait 60 seconds before requesting another link.');return;}
+  final requested=step;
+  FocusManager.instance.primaryFocus?.unfocus();
+  setState((){busy=true;error='';notice='';});
+  try{
+   switch(requested){
+    case AuthStep.register:
+     final result=await api.auth.signUp(email:address,password:secret,emailRedirectTo:confirmRedirect,data:{'display_name':name.text.trim()});
+     if(result.session==null&&mounted){setState((){lastSent=DateTime.now();step=AuthStep.confirm;password.clear();notice='Open the confirmation link on this Android phone, then return to sign in.';});}
+     break;
+    case AuthStep.login:
+     await api.auth.signInWithPassword(email:address,password:secret);
+     break;
+    case AuthStep.confirm:
+     // Confirmation is completed through Supabase's email link.
+     break;
+    case AuthStep.forgot:
+     await api.auth.resetPasswordForEmail(address,redirectTo:recoveryRedirect);
+     if(mounted)setState((){lastSent=DateTime.now();step=AuthStep.recoveryLink;notice='If the account exists, a password reset link has been sent.';});
+     break;
+    case AuthStep.recoveryLink:
+     break;
+    case AuthStep.newPassword:
+     await api.auth.updateUser(UserAttributes(password:secret));
+     await api.auth.signOut();
+     widget.onRecovery?.call(false);
+     if(mounted)setState((){step=AuthStep.login;password.clear();confirmPassword.clear();notice='Password updated. Sign in with your new password.';});
+     break;
+   }
+  } on AuthException catch(e){
+   if(mounted){
+    if(requested==AuthStep.login&&(e.code=='email_not_confirmed'||e.message.toLowerCase().contains('email not confirmed'))){
+     setState((){step=AuthStep.confirm;password.clear();error='Email not confirmed';});
+    }else{fail(e.message);}
+   }
+  } catch(_){fail('Unable to connect. Check your internet connection and try again.');}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ Future<void> resendLink()async{
+  if(busy||!linkStep)return;
+  if(!validAuthEmail(email.text)){fail('Enter a valid email address.');return;}
+  if(!canSend()){fail('Please wait 60 seconds before requesting another link.');return;}
+  setState(()=>busy=true);
+  try{
+   if(step==AuthStep.confirm){await api.auth.resend(type:OtpType.signup,email:email.text.trim(),emailRedirectTo:confirmRedirect);}
+   else{await api.auth.resetPasswordForEmail(email.text.trim(),redirectTo:recoveryRedirect);}
+   if(mounted)setState((){lastSent=DateTime.now();error='';notice='If the account exists, a new link has been sent.';});
+  }on AuthException catch(e){fail(e.message);}
+  catch(_){fail('Unable to connect. Check your internet connection and try again.');}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ Future<void> cancelRecovery()async{
+  if(busy)return;
+  setState(()=>busy=true);
+  try{await api.auth.signOut();widget.onRecovery?.call(false);if(mounted)setState((){step=AuthStep.login;password.clear();confirmPassword.clear();error='';notice='';});}
+  catch(_){fail('Unable to connect. Check your internet connection and try again.');}
+  finally{if(mounted)setState(()=>busy=false);}
+ }
+ Widget passwordField(TextEditingController controller,String label,{bool confirmation=false})=>TextField(
+  controller:controller,enabled:!busy,obscureText:!showPassword,autocorrect:false,enableSuggestions:false,
+  autofillHints:register||reset?const [AutofillHints.newPassword]:const [AutofillHints.password],
+  textInputAction:TextInputAction.done,onSubmitted:(_)=>submit(),textDirection:TextDirection.ltr,
+  decoration:InputDecoration(labelText:tr(context,label),prefixIcon:const Icon(Icons.lock_outline),
+   suffixIcon:confirmation?null:IconButton(tooltip:tr(context,showPassword?'Hide password':'Show password'),onPressed:busy?null:()=>setState(()=>showPassword=!showPassword),icon:Icon(showPassword?Icons.visibility_off:Icons.visibility))));
+ @override Widget build(BuildContext context)=>Scaffold(
+  body:SafeArea(child:Align(alignment:Alignment.topCenter,child:ConstrainedBox(
+   constraints:const BoxConstraints(maxWidth:440),
+   child:LayoutBuilder(builder:(context,viewport)=>SingleChildScrollView(
+    keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+    child:ConstrainedBox(constraints:BoxConstraints(minHeight:viewport.maxHeight),
+     child:Padding(padding:const EdgeInsets.fromLTRB(24,20,24,20),
+      child:IntrinsicHeight(child:AutofillGroup(child:Column(
+       crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        const Center(child:DotTailorLogo(key:ValueKey('login-brand'))),
+        const SizedBox(height:20),
+        const _LoginLanguages(),
+        const SizedBox(height:28),
+        Tr(title,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height:8),
+        Tr(step==AuthStep.confirm?'Open the confirmation link in your email.':step==AuthStep.recoveryLink?'Open the reset link on this Android phone to choose a new password.':reset?'Choose a new password.':step==AuthStep.login?'Sign in to your account':'Your tailoring business, organised.',
+          textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodyMedium),
+        const SizedBox(height:24),
+   if(register)...[TextField(controller:name,enabled:!busy,textCapitalization:TextCapitalization.words,decoration:InputDecoration(labelText:tr(context,'Your name'),prefixIcon:const Icon(Icons.person_outline))),const SizedBox(height:12)],
+   if(!reset)...[TextField(controller:email,enabled:!busy&&!linkStep,keyboardType:TextInputType.emailAddress,textCapitalization:TextCapitalization.none,autocorrect:false,autofillHints:const [AutofillHints.email],textDirection:TextDirection.ltr,decoration:InputDecoration(labelText:tr(context,'Email address'),prefixIcon:const Icon(Icons.email_outlined))),const SizedBox(height:12)],
+   if(passwordStep)passwordField(password,'Password'),
+   if(reset)...[const SizedBox(height:12),passwordField(confirmPassword,'Confirm password',confirmation:true)],
+   if(register||reset)const Padding(padding:EdgeInsets.only(top:8),child:Tr('Use at least 8 characters for your password.')),
+   if(step==AuthStep.login)Align(alignment:AlignmentDirectional.centerEnd,child:TextButton(onPressed:busy?null:()=>move(AuthStep.forgot),child:const Tr('Forgot password?'))),
+   if(error.isNotEmpty)Text(translations.containsKey(error)?tr(context,error):localError(LanguageScope.of(context),error),style:TextStyle(color:Theme.of(context).colorScheme.error)),
+   if(notice.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(12),child:Tr(notice))),
+   const SizedBox(height:12),FilledButton(onPressed:busy?null:submit,child:Tr(busy?'Please wait…':actionLabel)),
+   if(step==AuthStep.login)const SizedBox(height:10),
+   if(step==AuthStep.login)OutlinedButton(onPressed:busy?null:()=>move(AuthStep.register),child:const Tr('Create an account'))
+   else if(reset)TextButton(onPressed:busy?null:cancelRecovery,child:const Tr('Cancel'))
+   else if(!linkStep)TextButton(onPressed:busy?null:()=>move(AuthStep.login),child:Tr(register?'Already registered? Sign in':'Back to sign in')),
+   if(linkStep)TextButton(onPressed:busy?null:resendLink,child:const Tr('Resend email')),
+        const SizedBox(height:24),
+        const Spacer(),
+        const DotAcademyFooter(key:ValueKey('login-footer')),
+       ],
+      ))),
+     ),
+    ),
+   )),
+  ))),
+ );
 }
+
+class _LoginLanguages extends StatelessWidget {
+ const _LoginLanguages();
+ @override Widget build(BuildContext context){
+  final lang=LanguageScope.of(context),colors=Theme.of(context).colorScheme;
+  return Directionality(textDirection:TextDirection.ltr,
+   child:Container(decoration:BoxDecoration(color:colors.surfaceContainerHighest,borderRadius:BorderRadius.circular(14)),
+    padding:const EdgeInsets.all(4),
+    child:Row(children:[
+     for(final option in const [('ps','پښتو'),('fa','دری'),('en','English')])
+      Expanded(child:Semantics(selected:lang==option.$1,
+       child:TextButton(
+        key:ValueKey('login-language-${option.$1}'),
+        style:TextButton.styleFrom(
+         backgroundColor:lang==option.$1?colors.surface:Colors.transparent,
+         foregroundColor:lang==option.$1?colors.primary:colors.onSurfaceVariant,
+         minimumSize:const Size(0,44),padding:const EdgeInsets.symmetric(horizontal:4,vertical:8),
+         shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10))),
+        onPressed:()=>setLanguage(option.$1),
+        child:Text(option.$2,textAlign:TextAlign.center,textDirection:option.$1=='en'?TextDirection.ltr:TextDirection.rtl,
+         style:TextStyle(fontWeight:lang==option.$1?FontWeight.w700:FontWeight.w500)),
+       ),
+      )),
+    ]),
+   ),
+  );
+ }
+}
+
 class ShopGate extends StatefulWidget{const ShopGate({super.key});@override State<ShopGate> createState()=>_ShopGateState();}
 class _ShopGateState extends State<ShopGate>{List<RowData>? memberships;String? selected,error;bool busy=false;@override void initState(){super.initState();load();}Future<void> load() async{try{final uid=api.auth.currentUser!.id;final staff=rows(await api.from('shop_members').select('shop_id,role,display_name').eq('user_id',uid).eq('active',true));final workers=rows(await api.from('employees').select('shop_id,name').eq('user_id',uid).eq('active',true));final r=<RowData>[];for(final member in [...staff,...workers.where((w)=>!staff.any((m)=>m['shop_id']==w['shop_id'])).map((w)=>{...w,'role':'employee'})]){final shopData=await api.from('shops').select('name,currency,unit').eq('id',member['shop_id']).maybeSingle();if(shopData!=null)r.add({...member,'name':member['name']??(val(member,'display_name').isNotEmpty?member['display_name']:member['role']),'shops':shopData});}if(mounted)setState((){memberships=r;selected=r.length==1?r.first['shop_id'] as String:null;error=null;});}catch(e){if(mounted)setState(()=>error='$e');}}
- Future<void> setup(bool join) async{final d=await editFields(context,join?'Join a shop':'Create your shop',join?[const Field('code','Invitation code')]:[const Field('shop','Shop name'),const Field('name','Your name'),const Field('currency','Currency','AFN'),const Field('unit','Measurement unit','in',['in','cm'])]);if(d==null||!mounted)return;setState(()=>busy=true);try{if(join){await api.rpc('accept_invite',params:{'code':d['code']});await load();}else{final id=await api.rpc('v03_create_shop',params:{'n':d['shop'],'person':d['name'],'currency_code':d['currency']!.toUpperCase(),'measurement_unit':d['unit']});await load();if(mounted)setState(()=>selected=id.toString());}}catch(e){if(mounted)showError(context,e);}finally{if(mounted)setState(()=>busy=false);}}
- @override Widget build(BuildContext context){if(selected!=null&&memberships!=null){final r=memberships!.where((m)=>m['shop_id']==selected).firstOrNull;if(r!=null)return Workspace(key:ValueKey(selected),member:r,onSwitch:()=>setState(()=>selected=null));}return Scaffold(appBar:AppBar(title:const Row(children:[DotTailorLogo(compact:true),SizedBox(width:10),Expanded(child:Tr('Your shops',overflow:TextOverflow.ellipsis))]),actions:[const LanguageMenu(),IconButton(onPressed:()=>api.auth.signOut(),icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(20),children:[if(error!=null)...[Text(error!),TextButton(onPressed:load,child:const Tr('Retry'))]else if(memberships==null)const Center(child:CircularProgressIndicator())else ...[for(final m in memberships!)Card(child:ListTile(title:Text('${m['shops']['name']}'),subtitle:Tr(val(m,'role')),onTap:()=>setState(()=>selected=m['shop_id'] as String))),FilledButton(onPressed:busy?null:()=>setup(false),child:const Tr('Create shop')),OutlinedButton(onPressed:busy?null:()=>setup(true),child:const Tr('Join with invitation'))]]));}}
+ Future<void> setup(bool join) async{final d=await editFields(context,join?'Join a shop':'Create your shop',join?[const Field('code','Invitation code')]:[const Field('shop','Shop name'),Field('name','Your name',(api.auth.currentUser?.userMetadata?['display_name']??'').toString()),const Field('currency','Currency','AFN'),const Field('unit','Measurement unit','in',['in','cm'])]);if(d==null||!mounted)return;setState(()=>busy=true);try{if(join){await api.rpc('accept_invite',params:{'code':d['code']});await load();}else{final id=await api.rpc('v03_create_shop',params:{'n':d['shop'],'person':d['name'],'currency_code':d['currency']!.toUpperCase(),'measurement_unit':d['unit']});await load();if(mounted)setState(()=>selected=id.toString());}}catch(e){if(mounted)showError(context,e);}finally{if(mounted)setState(()=>busy=false);}}
+ @override Widget build(BuildContext context){if(selected!=null&&memberships!=null){final r=memberships!.where((m)=>m['shop_id']==selected).firstOrNull;if(r!=null)return Workspace(key:ValueKey(selected),member:r,onSwitch:()=>setState(()=>selected=null));}return Scaffold(appBar:AppBar(title:const Row(children:[DotTailorLogo(compact:true),SizedBox(width:10),Expanded(child:Tr('Your shops',overflow:TextOverflow.ellipsis))]),actions:[const LanguageMenu(),IconButton(onPressed:()=>api.auth.signOut(),icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(20),children:[if(error!=null)...[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:load,child:const Tr('Retry'))]else if(memberships==null)const Center(child:CircularProgressIndicator())else ...[for(final m in memberships!)Card(child:ListTile(title:Text('${m['shops']['name']}'),subtitle:Tr(val(m,'role')),onTap:()=>setState(()=>selected=m['shop_id'] as String))),FilledButton(onPressed:busy?null:()=>setup(false),child:const Tr('Create shop')),OutlinedButton(onPressed:busy?null:()=>setup(true),child:const Tr('Join with invitation'))]]));}}
 class Field{final String key,label,value;final List<String>? options;final bool required;const Field(this.key,this.label,[this.value='',this.options,this.required=true]);}
 // Wait for dismissal animations before starting another dialog or rebuilding the workspace.
 Future<T?> stableDialog<T>(BuildContext context, WidgetBuilder builder) async {
@@ -245,8 +397,10 @@ class _FieldsDialogState extends State<_FieldsDialog> {
         for (final f in widget.fields) Padding(padding: const EdgeInsets.only(bottom: 12),
           child: f.options == null ? TextFormField(
             controller: controllers[f.key],
+            keyboardType:f.key=='phone'?TextInputType.phone:f.key=='amount'?const TextInputType.numberWithOptions(decimal:true):null,
+            textDirection:['phone','amount','code'].contains(f.key)?TextDirection.ltr:null,
             decoration: InputDecoration(labelText: tr(context,f.label)),
-            validator: (v) => f.required && (v ?? '').trim().isEmpty ? tr(context,'Required') : null,
+            validator: (v) => f.required && (v ?? '').trim().isEmpty ? tr(context,'Required') : f.key=='amount'&&(parseOrderAmount(v??'')==null||(parseOrderAmount(v??'')??0)<=0)?tr(context,'Use a positive number'):null,
           ) : DropdownButtonFormField<String>(
             initialValue: controllers[f.key]!.text,
             isExpanded: true,
@@ -262,18 +416,167 @@ class _FieldsDialogState extends State<_FieldsDialog> {
     ],
   );
 }
-void showError(BuildContext c,Object error){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text('$error')));}
+void showError(BuildContext c,Object error){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(localError(LanguageScope.of(c),'$error'))));}
+
+String productionMeasure(dynamic value,String unit){
+ final number=value is num?value:num.tryParse('$value');
+ if(number==null||!number.isFinite||number<0||unit!='in')return '$value';
+ final eighth=(number*8).round();
+ if((number*8-eighth).abs()>0.0000001)return '$value';
+ const suffix=['','⅛','¼','⅜','½','⅝','¾','⅞'];
+ final whole=eighth~/8;
+ return eighth%8==0?'$whole':'${whole==0?'':whole.toString()}${suffix[eighth%8]}';
+}
+class ProductionCard extends StatefulWidget{
+ final RowData order; final Map<String,String> actions;
+ final String? next,customer,employee,total,balance;
+ final bool contactRecorded;
+ const ProductionCard({super.key,required this.order,required this.actions,this.next,this.customer,this.employee,this.total,this.balance,this.contactRecorded=false});
+ @override State<ProductionCard> createState()=>_ProductionCardState();
+}
+class _ProductionCardState extends State<ProductionCard>{
+ final checked=<int>{};bool closing=false;
+ static const inspection=[
+ ['Measurements checked','اندازې وکتل شوې','اندازه‌ها بررسی شدند'],
+ ['Collar matches selected design','کالر له ټاکلي ډیزاین سره سم دی','یخن مطابق طرح انتخابی است'],
+ ['Sleeves and cuffs checked','استین او کف وکتل شول','آستین و کف بررسی شدند'],
+ ['Pockets and placket checked','جېبونه او پټۍ وکتل شول','جیب‌ها و پټی بررسی شدند'],
+ ['Stitching quality checked','د ګنډلو کیفیت وکتل شو','کیفیت دوخت بررسی شد'],
+ ['Garments finished and clean','جامې بشپړې او پاکې دي','لباس‌ها تکمیل و پاک هستند'],
+ ['Buttons checked','تڼۍ وکتل شوې','دکمه‌ها بررسی شدند'],
+ ['Garments ironed','جامې اوتو شوې دي','لباس‌ها اتو شده‌اند'],
+ ['Garments packed','جامې په پاکټ کې بندې شوې دي','لباس‌ها بسته‌بندی شده‌اند'],
+ ];
+ int get language=>styleLanguage(LanguageScope.of(context));
+ String local(String en,String ps,String fa)=>[en,ps,fa][language];
+ bool get approving=>widget.actions.containsKey('next')&&widget.next=='Ready';
+ void choose(String action){if(closing||(action=='next'&&approving&&checked.length!=inspection.length))return;closing=true;Navigator.pop(context,action);}
+ Widget pair(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:Tr(label,style:Theme.of(context).textTheme.bodySmall)),Flexible(child:Text(value,textAlign:TextAlign.end))]));
+ String actionLabel(String key)=>key=='contact'?local('Contact customer','مشتري سره اړیکه ونیسئ','با مشتری تماس بگیرید'):key=='next'&&widget.next=='Quality check'?local('Complete stitching','جوړه وګنډل شوه','دوخت لباس تکمیل شد'):key=='next'&&widget.next!='Ready'?'${tr(context,'Move to')} ${tr(context,widget.next??'')}':tr(context,widget.actions[key]??key);
+ @override Widget build(BuildContext context){
+ final o=widget.order,lang=LanguageScope.of(context);
+ final raw=o['snapshot'];final snap=raw is Map?raw:null;final stored=snap?['values'];
+ final values=stored is Map?Map<String,dynamic>.from(stored):<String,dynamic>{};
+ final unit=(snap?['unit']??'').toString();
+ final keys=<String>[for(final i in quickMeasurements)if(values.containsKey(tailorFields[i][0]))tailorFields[i][0],for(final k in values.keys)if(!quickMeasurements.any((i)=>tailorFields[i][0]==k))k];
+ final savedDesign=StyleNote.decode(val(o,'notes'));final design=StyleNote(savedDesign.notes,Map<String,String>.of(savedDesign.preferences)..remove('card_pattern'));final c=Theme.of(context).colorScheme;
+ final primary=widget.actions.containsKey('next')?'next':null;
+ return Scaffold(appBar:AppBar(title:Text(local('Production card','د ګنډلو کارت','کارت خیاطی')),actions:const [LanguageMenu()]),
+ body:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,24),children:[
+ Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Row(children:[Expanded(child:Text('#${o['number']}',style:Theme.of(context).textTheme.headlineSmall)),Flexible(child:Chip(label:Tr(val(o,'status'))))]),
+ Text(tr(context,val(o,'garment')),style:Theme.of(context).textTheme.titleLarge),
+ const SizedBox(height:8),pair('Quantity',val(o,'quantity')),pair('Due',val(o,'due_date')),
+ if(val(o,'fabric').isNotEmpty)pair('Fabric provider',tr(context,val(o,'fabric'))),
+ if(widget.customer!=null)pair('Customer',widget.customer!),if(widget.employee!=null)pair('Employee',widget.employee!),
+ if(widget.total!=null)...[const Divider(),pair('Total price',widget.total!),pair('Balance',widget.balance??'')],
+ if(widget.contactRecorded)const Tr('Customer contact recorded'),
+ ]))),
+ const SizedBox(height:16),
+ Row(children:[Expanded(child:Tr('Measurements',style:Theme.of(context).textTheme.titleLarge)),if(unit.isNotEmpty)Tr(unit)]),const SizedBox(height:8),
+ if(values.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(16),child:Tr('No measurements')))else
+ LayoutBuilder(builder:(context,limits){final count=limits.maxWidth>=600?4:limits.maxWidth>=320?3:2;final width=(limits.maxWidth-(count-1)*8)/count;return Wrap(spacing:8,runSpacing:8,children:[
+ for(final k in keys)SizedBox(width:width,child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(14),border:Border.all(color:c.outlineVariant)),child:Column(children:[
+ Text(measurementLabel(lang,k),textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodyMedium),const SizedBox(height:6),
+ Text(productionMeasure(values[k],unit),textDirection:TextDirection.ltr,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)), 
+ ]))),
+ ]);}),
+ const SizedBox(height:16),
+ if(design.preferences.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(local('Selected designs','ټاکل شوي ډیزاینونه','طرح‌های انتخاب شده'),style:Theme.of(context).textTheme.titleLarge),const SizedBox(height:8),for(final f in styleFields.where((f)=>f.choices.containsKey(design.preferences[f.key])))Padding(key:ValueKey('style:${f.key}:${design.preferences[f.key]}'),padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[SizedBox(width:56,height:44,child:CustomPaint(painter:StyleSketch(f.key,design.preferences[f.key]!,c.primary))),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(f.labels[language],style:Theme.of(context).textTheme.bodySmall?.copyWith(color:c.onSurfaceVariant)),Text(f.choices[design.preferences[f.key]]![language],style:Theme.of(context).textTheme.titleMedium?.copyWith(color:c.primary,fontWeight:FontWeight.w700))])),Icon(Icons.check_circle_outline,color:c.primary,size:20)]))])))else Card(child:Padding(padding:const EdgeInsets.all(16),child:Text(local('No design options saved','ډیزاین نه دی ټاکل شوی','طرح انتخاب نشده است')))),
+ if(design.notes.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Tr('Instructions'),const SizedBox(height:8),Text(design.notes)]))),
+ if(o['simple']!=true)const Tr('Multiple production jobs: this pilot shows a summary only.')else ProductionProgress(status:val(o,'status')),
+ if(approving)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+ Text(local('Quality inspection','د کیفیت کتنه','بررسی کیفیت'),style:Theme.of(context).textTheme.titleLarge),
+ Text('${checked.length}/${inspection.length}'),
+ const SizedBox(height:8),LinearProgressIndicator(value:checked.length/inspection.length),
+ const SizedBox(height:8),
+ Text(local('Check each item before approval. Checks are not stored separately in this pilot.','تر تایید مخکې هر توکی وګورئ. په دې ازمایښتي نسخه کې نښې جلا نه ثبتېږي.','پیش از تأیید هر مورد را بررسی کنید. در این نسخه آزمایشی تیک‌ها جداگانه ذخیره نمی‌شوند.')),
+ 
+ for(var i=0;i<inspection.length;i++)CheckboxListTile(contentPadding:EdgeInsets.zero,value:checked.contains(i),title:Text(inspection[i][language]),onChanged:(v)=>setState((){if(v==true){checked.add(i);}else{checked.remove(i);}})),
+ ]))),
+ for(final key in widget.actions.keys.where((k)=>k!=primary))Padding(padding:const EdgeInsets.only(top:8),child:OutlinedButton(onPressed:closing?null:()=>choose(key),child:Text(actionLabel(key)))),
+ ]),bottomNavigationBar:primary==null?null:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:closing||(approving&&checked.length!=inspection.length)?null:()=>choose(primary),child:Text(actionLabel(primary))))));
+ }
+}
+
+
+class TailorSettings extends StatefulWidget{
+ final String shopName,currency,unit,accountName,email,role;
+ final bool canEditShop;
+ final Future<void> Function(String,String) onSaveShop;
+ const TailorSettings({super.key,required this.shopName,required this.currency,required this.unit,required this.accountName,required this.email,required this.role,required this.canEditShop,required this.onSaveShop});
+ @override State<TailorSettings> createState()=>_TailorSettingsState();
+}
+class _TailorSettingsState extends State<TailorSettings>{
+ late String shopName=widget.shopName,unit=widget.unit;
+ bool saving=false;
+ Widget heading(String label)=>Padding(padding:const EdgeInsets.only(top:18,bottom:8),child:Tr(label,style:Theme.of(context).textTheme.titleMedium));
+ Future<void> editShop()async{
+  if(saving||!widget.canEditShop)return;
+  final d=await editFields(context,'Edit shop details',[Field('name','Shop name',shopName),Field('unit','Default measurement unit',unit,['in','cm'])]);
+  if(d==null||!mounted)return;
+  setState(()=>saving=true);
+  try{await widget.onSaveShop(d['name']!,d['unit']!);if(mounted){setState((){shopName=d['name']!;unit=d['unit']!;});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Shop settings saved')));}}
+  catch(e){if(mounted)showError(context,e);}
+  finally{if(mounted)setState(()=>saving=false);}
+ }
+ Future<void> logout()async{
+  final yes=await stableDialog<bool>(context,(ctx)=>AlertDialog(title:const Tr('Sign out of this account?'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Tr('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Tr('Sign out'))]));
+  if(yes==true&&mounted)Navigator.pop(context,'logout');
+ }
+ @override Widget build(BuildContext context){
+  final lang=LanguageScope.of(context);
+  return Scaffold(appBar:AppBar(title:const Tr('Settings')),body:ListView(padding:const EdgeInsets.all(16),children:[
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Row(children:[const CircleAvatar(child:Icon(Icons.person_outline)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(widget.accountName,style:Theme.of(context).textTheme.titleLarge),Tr(widget.role),if(widget.email.isNotEmpty)Text(widget.email,textDirection:TextDirection.ltr,overflow:TextOverflow.ellipsis)]))]))),
+   heading('App language'),
+   Card(child:Column(children:[for(final item in const [('ps','پښتو'),('fa','دری'),('en','English')])ListTile(key:ValueKey('language:${item.$1}'),title:Text(item.$2),trailing:Icon(lang==item.$1?Icons.check_circle:Icons.radio_button_unchecked,color:lang==item.$1?Theme.of(context).colorScheme.primary:null),onTap:()=>setLanguage(item.$1))])),
+   heading('Appearance'),
+   ValueListenableBuilder<ThemeMode>(valueListenable:appTheme,builder:(context,mode,_)=>Card(child:Column(children:[for(final item in const [(ThemeMode.system,'System default',Icons.brightness_auto),(ThemeMode.light,'Light',Icons.light_mode_outlined),(ThemeMode.dark,'Dark',Icons.dark_mode_outlined)])ListTile(key:ValueKey('theme:${item.$1.name}'),leading:Icon(item.$3),title:Tr(item.$2),trailing:Icon(mode==item.$1?Icons.check_circle:Icons.radio_button_unchecked,color:mode==item.$1?Theme.of(context).colorScheme.primary:null),onTap:()=>setAppTheme(item.$1))]))),
+   const Padding(padding:EdgeInsets.all(8),child:Tr('Settings saved on this device')),
+   heading('Shop details'),
+   Card(child:Column(children:[
+    ListTile(leading:const Icon(Icons.storefront),title:const Tr('Shop name'),subtitle:Text(shopName)),
+    ListTile(leading:const Icon(Icons.payments_outlined),title:const Tr('Currency'),subtitle:Text(widget.currency)),
+    ListTile(leading:const Icon(Icons.straighten),title:const Tr('Default measurement unit'),subtitle:Tr(unit)),
+    if(widget.canEditShop)Padding(padding:const EdgeInsets.all(12),child:OutlinedButton.icon(onPressed:saving?null:editShop,icon:const Icon(Icons.edit_outlined),label:const Tr('Edit shop details'))),
+    const Padding(padding:EdgeInsets.all(12),child:Tr('Existing measurements keep their recorded units.')),
+   ])),
+   heading('Account'),
+   Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
+   heading('About Dot Tailor'),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.6.4'),const Tr('Your records are stored online.')]))),
+  ]));
+ }
+}
+
 class Workspace extends StatefulWidget{final RowData member;final VoidCallback onSwitch;const Workspace({super.key,required this.member,required this.onSwitch});@override State<Workspace> createState()=>_WorkspaceState();}
-class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? error;String search='';List<RowData> customers=[],employees=[],orders=[],payments=[];String get shop=>widget.member['shop_id'] as String;String get role=>widget.member['role'] as String;bool get owner=>role=='owner';bool get worker=>role=='employee';RowData get settings=>Map<String,dynamic>.from(widget.member['shops'] as Map);String fmt(dynamic n)=>'${settings['currency']} ${money(n).toStringAsFixed(2)}';@override void initState(){super.initState();refresh();}
+class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? error;String search='';List<RowData> customers=[],employees=[],orders=[],payments=[];String get shop=>widget.member['shop_id'] as String;String get role=>widget.member['role'] as String;bool get owner=>role=='owner';bool get worker=>role=='employee';RowData? loadedSettings;RowData get settings=>loadedSettings??Map<String,dynamic>.from(widget.member['shops'] as Map);String fmt(dynamic n)=>'${settings['currency']} ${money(n).toStringAsFixed(2)}';@override void initState(){super.initState();refresh();}
  Future<List<RowData>> fetch(String table)=>api.from(table).select().eq('shop_id',shop).then(rows);
- Future<void> refresh() async{if(mounted)setState((){busy=true;error=null;});try{if(worker){orders=rows(await api.rpc('v03_worker_jobs',params:{'s':shop}));}else{customers=(await fetch('customers')).map((c)=>{...c,'name':c['full_name']}).toList();employees=await fetch('employees');orders=rows(await api.rpc('v03_orders',params:{'s':shop}));payments=owner?await fetch('payments'):[];}if(mounted)setState(()=>busy=false);}catch(e){if(mounted)setState((){error='$e';busy=false;});}}
+ Future<void> refresh() async{if(mounted)setState((){busy=true;error=null;});try{final latest=await api.from('shops').select('name,currency,unit').eq('id',shop).maybeSingle();if(latest!=null)loadedSettings=Map<String,dynamic>.from(latest);if(worker){orders=rows(await api.rpc('v03_worker_jobs',params:{'s':shop}));}else{customers=(await fetch('customers')).map((c)=>{...c,'name':c['full_name']}).toList();employees=await fetch('employees');orders=rows(await api.rpc('v03_orders',params:{'s':shop}));payments=owner?await fetch('payments'):[];}if(mounted)setState(()=>busy=false);}catch(e){if(mounted)setState((){error='$e';busy=false;});}}
  Future<void> action(Future<void> Function() work) async{if(busy||!mounted)return;setState(()=>busy=true);try{await work();await refresh();}catch(e){if(mounted){setState(()=>busy=false);showError(context,e);}}}
  RowData? find(List<RowData> data,dynamic id)=>data.where((r)=>r['id']==id).firstOrNull;String customerName(RowData o)=>find(customers,o['customer_id'])?['name']?.toString()??'Customer';String employeeName(RowData o)=>find(employees,o['employee_id'])?['name']?.toString()??'Unassigned';num received(RowData o)=>payments.where((p)=>p['order_id']==o['id']).fold<num>(0,(a,p)=>a+money(p['amount']));num remaining(RowData o)=>money(o['price'])-received(o);bool active(RowData o)=>!['Delivered','Cancelled'].contains(o['status']);
+
+ Future<void> openSettings() async {
+ final selected=await Navigator.of(context).push<String>(MaterialPageRoute(builder:(_)=>TailorSettings(
+  shopName:val(settings,'name'),currency:val(settings,'currency'),unit:val(settings,'unit'),
+  accountName:val(widget.member,'name'),email:api.auth.currentUser?.email??'',role:role,
+  canEditShop:owner,
+  onSaveShop:(name,unit)async{
+    if(!owner)throw StateError('Not authorized');
+    final updated=await api.from('shops').update({'name':name,'unit':unit}).eq('id',shop).select('name,currency,unit').single();
+    if(mounted)setState(()=>loadedSettings=Map<String,dynamic>.from(updated));
+  },
+ )));
+ if(!mounted)return;
+ if(selected=='switch'){widget.onSwitch();}
+ if(selected=='logout'){await api.auth.signOut();}
+ }
  Future<void> customerForm([RowData? c]) async{final d=await editFields(context,c==null?'Add customer':'Edit customer',[Field('name','Full name',c?['name']??''),Field('phone','Phone (optional)',c?['phone']??'',null,false),Field('notes','Notes',c?['notes']??'',null,false)]);if(d==null||!mounted)return;await action(()async{if(c==null){await api.from('customers').insert({'shop_id':shop,'full_name':d['name'],'phone':d['phone'],'notes':d['notes']});}else{await api.from('customers').update({'full_name':d['name'],'phone':d['phone'],'notes':d['notes']}).eq('id',c['id']).eq('shop_id',shop);}});}
  Future<List<RowData>> measurements(RowData c)=>api.rpc('v03_measurements',params:{'s':shop,'c':c['id']}).then(rows);
  Future<void> addMeasure(RowData c,List<RowData> existing) async {
  final latest=existing.firstOrNull;
- final result=await Navigator.of(context).push<Map<String,dynamic>>(MaterialPageRoute(builder:(_)=>MeasurementStudio(customer:val(c,'name'),unit:(latest?['unit']??settings['unit']).toString(),garment:(latest?['garment']??'Perahan Tunban').toString(),notes:(latest?['notes']??'').toString(),old:(latest?['values'] as Map?)??{})));
+ final route=MaterialPageRoute<Map<String,dynamic>>(builder:(_)=>MeasurementStudio(customer:val(c,'name'),unit:(latest?['unit']??settings['unit']).toString(),garment:(latest?['garment']??'Perahan Tunban').toString(),notes:(latest?['notes']??'').toString(),old:(latest?['values'] as Map?)??{}));
+ final result=await Navigator.of(context).push(route);await route.completed;
  if(result==null||!mounted)return;
  await action(()async{await api.rpc('v03_save_measurement',params:{'s':shop,'c':c['id'],'g':result['garment'],'u':latest?['unit']??settings['unit'],'v':result['values'],'n':result['notes']});});
  }
@@ -282,7 +585,10 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  Future<void> invite(RowData e) async{try{final token=await api.rpc('create_invite',params:{'emp':e['id']});if(!mounted)return;await stableDialog<void>(context,(ctx)=>AlertDialog(title:const Tr('Invitation · valid 24 hours'),content:SelectableText('$token'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Tr('Close'))]));}catch(e){if(mounted)showError(context,e);}}
  Future<RowData?> pick(String title,List<RowData> list,String Function(RowData) label) =>stableDialog<RowData>(context,(ctx)=>SimpleDialog(title:Tr(title),children:[for(final r in list)SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,r),child:Tr(label(r))),if(list.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Tr('No records available'))]));
  Future<void> orderForm() async {
- final c=await pick('Select customer',customers.where((c)=>c['archived']!=true).toList(),(r)=>val(r,'name'));
+ final route=MaterialPageRoute<RowData>(builder:(_)=>OrderCustomerPage(
+ customers:()=>customers.where((c)=>c['archived']!=true).toList(),
+ onAdd:()=>customerForm()));
+ final c=await Navigator.of(context).push(route);await route.completed;
  if(c==null||!mounted)return;
  try{
  final m=await measurements(c);if(!mounted)return;
@@ -293,8 +599,21 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  await action(()async{await api.rpc('v03_create_order',params:{'s':shop,'c':c['id'],...d,'request_id':requestId});});
  }catch(e){if(mounted)showError(context,e);}
  }
- Future<void> orderDetail(RowData o) async{final n=nextStatus(val(o,'status'));final allowed=o['simple']==true&&n!=null&&n!='Assigned'&&(!worker||['Cutting','Stitching','Finishing','Quality check'].contains(n));final snap=o['snapshot'] as Map?;final choice=await stableDialog<String>(context,(ctx)=>AlertDialog(title:Text('${tr(ctx,'Order')} #${o['number']}'),content:SizedBox(width:430,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${tr(ctx,val(o,'garment'))} × ${o['quantity']}'),Text('${tr(ctx,'Status')}: ${tr(ctx,val(o,'status'))} · ${tr(ctx,'Due')} ${o['due_date']}'),if(!worker)Text('${tr(ctx,'Customer')}: ${customerName(o)} · ${tr(ctx,employeeName(o))}'),if(owner)Text('${tr(ctx,'Total')} ${fmt(o['price'])} · ${tr(ctx,'Balance')} ${fmt(remaining(o))}'),Text(StyleNote.decode(val(o,'notes')).notes),if(StyleNote.decode(val(o,'notes')).preferences.isNotEmpty)StylePreferences(lang:LanguageScope.of(ctx),values:StyleNote.decode(val(o,'notes')).preferences,readOnly:true,initiallyExpanded:true),if(o['simple']!=true)const Tr('Multiple production jobs: this pilot shows a summary only.')else ProductionProgress(status:val(o,'status')),const Divider(),Text(snap==null?tr(ctx,'No measurements'):'${tr(ctx,'Measurements')} (${tr(ctx,val(Map<String,dynamic>.from(snap),'unit'))})'),if(snap!=null)for(final e in (snap['values'] as Map).entries)ListTile(dense:true,title:Text(measurementLabel(LanguageScope.of(ctx),e.key.toString())),trailing:Text('${e.value}')),if(!worker&&o['contacted_at']!=null)const Tr('Customer contact recorded')]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Tr('Close')),if(!worker&&o['simple']==true&&active(o)&&o['status']!='Ready'&&o['status']!='Quality check')TextButton(onPressed:()=>Navigator.pop(ctx,'assign'),child:const Tr('Assign')),if(owner&&remaining(o)>0&&o['status']!='Cancelled')TextButton(onPressed:()=>Navigator.pop(ctx,'pay'),child:const Tr('Payment')),if(!worker&&o['status']=='Ready'&&o['contacted_at']==null)TextButton(onPressed:()=>Navigator.pop(ctx,'contact'),child:const Tr('Record contact')),if(!worker&&o['simple']==true&&o['status']=='Quality check')TextButton(onPressed:()=>Navigator.pop(ctx,'return'),child:const Tr('Return work')),if(allowed)FilledButton(onPressed:()=>Navigator.pop(ctx,'next'),child:Text(n=='Ready'?tr(ctx,'Approve quality'):'${tr(ctx,'Move to')} ${tr(ctx,n.toString())}'))]));if(choice==null||!mounted)return;
- if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final id=const Uuid().v4();await action(()async{await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':num.parse(d['amount']!),'m':d['method'],'request_id':id});});}}else{await action(()async{if(choice=='contact'){await api.rpc('v03_contact',params:{'s':shop,'o':o['id']});}else{await api.rpc('v03_advance',params:{'s':shop,'o':o['id'],'n':choice=='return'?'Finishing':n});}});}}
+ Future<void> orderDetail(RowData o) async {
+ final n=nextStatus(val(o,'status'));
+ final simple=o['simple']==true;
+ final allowed=simple&&n!=null&&n!='Assigned'&&(!worker||['Cutting','Stitching','Trouser stitching','Finishing','Quality check'].contains(n))&&(!['Ready','Delivered'].contains(n)||owner);
+ final controls=<String,String>{
+ if(!worker&&simple&&active(o)&&o['status']!='Ready'&&o['status']!='Quality check')'assign':'Assign',
+ if(owner&&remaining(o)>0&&o['status']!='Cancelled')'pay':'Payment',
+ if(!worker&&o['status']=='Ready'&&o['contacted_at']==null)'contact':'Record contact',
+ if(owner&&simple&&o['status']=='Quality check')'return':'Return work',
+ if(allowed)'next':n=='Ready'?'Approve quality':'Move to',
+ };
+ final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(order:o,actions:controls,next:n,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
+ final choice=await Navigator.of(context).push(route);await route.completed;
+ if(choice==null||!mounted)return;
+ if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final amount=parseOrderAmount(d['amount']??'');if(amount==null||amount<=0||amount>remaining(o)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter valid non-negative amounts.')));return;}final id=const Uuid().v4();await action(()async{await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':amount,'m':d['method'],'request_id':id});});}}else{await action(()async{if(choice=='contact'){await api.rpc('v03_contact',params:{'s':shop,'o':o['id']});}else{await api.rpc('v03_advance',params:{'s':shop,'o':o['id'],'n':choice=='return'?'Finishing':n});}});}}
 
  String orderFilter='All';
  void goTo(int index) {
@@ -353,7 +672,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
            const SizedBox(height:3),
            Text('#${o['number']} · ${tr(context,val(o,'garment'))} × ${o['quantity']}',style:TextStyle(color:c.onSurfaceVariant)),
          ])),
-         const Icon(Icons.chevron_right,size:20),
+         Icon(Directionality.of(context)==TextDirection.rtl?Icons.chevron_left:Icons.chevron_right,size:20),
        ]),
        const SizedBox(height:12),
        Wrap(spacing:8,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
@@ -384,15 +703,15 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
    final width=(constraints.maxWidth-10*(count-1))/count;
    return Wrap(spacing:10,runSpacing:2,children:[
      SizedBox(width:width,child:metric('Active','${orders.where(active).length}',icon:Icons.inventory_2_outlined)),
-     SizedBox(width:width,child:metric('In progress','${orders.where((o)=>['Assigned','Cutting','Stitching','Finishing','Quality check'].contains(o['status'])).length}',icon:Icons.timelapse)),
+     SizedBox(width:width,child:metric('In progress','${orders.where((o)=>['Assigned','Cutting','Stitching','Trouser stitching','Finishing','Quality check'].contains(o['status'])).length}',icon:Icons.timelapse)),
      SizedBox(width:width,child:metric('Ready','${orders.where((o)=>o['status']=='Ready').length}',icon:Icons.task_alt)),
      SizedBox(width:width,child:metric('Overdue','${orders.where(overdue).length}',icon:Icons.event_busy_outlined,warning:true)),
    ]);
  });
 
- Widget searchBox(String hint)=>TextField(key:ValueKey(tab),
-   decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(context,hint)),
-   onChanged:(s)=>setState(()=>search=s.trim().toLowerCase()));
+ Widget searchBox(String hint)=>WorkspaceSearchField(
+   key:ValueKey(tab), query:search, hint:tr(context,hint),
+   onChanged:(s)=>setState(()=>search=s));
 
  Widget financeCard() => Container(
    width:double.infinity,padding:const EdgeInsets.all(20),
@@ -423,7 +742,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
    final c=Theme.of(context).colorScheme;
    if(worker||tab==1){
      final list=orders.where((o){
-       final matches=('#${o['number']} ${o['garment']} ${worker?'':customerName(o)}').toLowerCase().contains(search);
+       final matches=normalizeOrderNumber('#${o['number']} ${o['garment']} ${tr(context,val(o,'garment'))} ${worker?'':customerName(o)}').toLowerCase().contains(normalizeOrderNumber(search).toLowerCase());
        final filter=orderFilter=='All'||(orderFilter=='Active'&&active(o))||(orderFilter=='Overdue'&&overdue(o))||val(o,'status')==orderFilter;
        return matches&&filter;
      }).toList();
@@ -444,7 +763,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
      ]);
    }
    if(tab==2){
-     final list=customers.where((record)=>'${record['name']} ${record['phone']}'.toLowerCase().contains(search)).toList();
+     final list=customers.where((record)=>matchesCustomer(record,search)).toList();
      return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
        heading('Customers','Contact details, measurements and order history'),
        searchBox('Search name or phone number'),const SizedBox(height:12),
@@ -455,8 +774,8 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
        for(final record in list)Card(child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:8),
          leading:CircleAvatar(backgroundColor:c.primaryContainer,foregroundColor:c.onPrimaryContainer,
            child:Text(val(record,'name').trim().isEmpty?'?':val(record,'name').trim().characters.first.toUpperCase())),
-         title:Text(val(record,'name')),subtitle:Tr(val(record,'notes').startsWith('[DOT DEMO v1]')?'Sample customer · fictional measurements':val(record,'phone').isEmpty?'No phone recorded':val(record,'phone')),
-         trailing:const Icon(Icons.chevron_right),onTap:()=>customerDetail(record))),
+         title:Text(val(record,'name')),subtitle:val(record,'phone').isEmpty?const Tr('No phone recorded'):Text(val(record,'phone'),textDirection:TextDirection.ltr,textAlign:TextAlign.start),
+         trailing:Icon(Directionality.of(context)==TextDirection.rtl?Icons.chevron_left:Icons.chevron_right),onTap:()=>customerDetail(record))),
      ]);
    }
    if(tab==3){
@@ -468,7 +787,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
          leading:CircleAvatar(backgroundColor:c.secondaryContainer,foregroundColor:c.onSecondaryContainer,child:const Icon(Icons.person_outline)),
          title:Text(val(e,'name')),subtitle:Text('${tr(context,val(e,'role_name'))} · ${orders.where((o)=>o['employee_id']==e['id']&&active(o)).length} ${tr(context,'active jobs')}\n${tr(context,e['user_id']==null?'Managed by shop':'Connected account')}'),
          onTap:owner?()=>employeeForm(e):null,
-         trailing:owner&&e['user_id']==null?IconButton(tooltip:tr(context,'Invite employee'),onPressed:()=>invite(e),icon:const Icon(Icons.person_add_alt)):const Icon(Icons.chevron_right))),
+         trailing:owner&&e['user_id']==null?IconButton(tooltip:tr(context,'Invite employee'),onPressed:()=>invite(e),icon:const Icon(Icons.person_add_alt)):Icon(Directionality.of(context)==TextDirection.rtl?Icons.chevron_left:Icons.chevron_right))),
      ]);
    }
    if(tab==4){
@@ -492,4 +811,52 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
      for(final o in orders.reversed.take(5))orderTile(o),
    ]);
  }
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:Row(children:[const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text('${settings['name']}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:Colors.white)))]),actions:[const LanguageMenu(),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>const [PopupMenuItem(value:'switch',child:Tr('Switch shop')),PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))])]),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(error!),TextButton(onPressed:refresh,child:const Tr('Retry'))])):RefreshIndicator(onRefresh:refresh,child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(20,22,20,100),children:[Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),child:content()))])),floatingActionButton:busy||worker||tab==4||(!owner&&tab!=2)?null:FloatingActionButton.extended(onPressed:tab==2?()=>customerForm():tab==3?()=>employeeForm():orderForm,icon:const Icon(Icons.add),label:Tr(tab==2?'Customer':tab==3?'Employee':'Order')),bottomNavigationBar:worker?null:NavigationBar(selectedIndex:tab,onDestinationSelected:goTo,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr(context,'Home')),NavigationDestination(icon:const Icon(Icons.list_alt),label:tr(context,'Orders')),NavigationDestination(icon:const Icon(Icons.people_outline),label:tr(context,'Customers')),NavigationDestination(icon:const Icon(Icons.badge_outlined),label:tr(context,'Team')),NavigationDestination(icon:const Icon(Icons.bar_chart),label:tr(context,'Reports'))]));}
+ @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,title:Row(children:[const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text('${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:Colors.white)))]),actions:[IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>const [PopupMenuItem(value:'switch',child:Tr('Switch shop')),PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):RefreshIndicator(onRefresh:refresh,child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(20,22,20,100),children:[Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),child:content()))])),floatingActionButton:busy||worker||tab==0||tab==4||(!owner&&tab!=2)?null:FloatingActionButton.extended(onPressed:tab==2?()=>customerForm():tab==3?()=>employeeForm():orderForm,icon:const Icon(Icons.add),label:Tr(tab==2?'Customer':tab==3?'Employee':'Order')),bottomNavigationBar:worker?null:NavigationBar(selectedIndex:tab,onDestinationSelected:goTo,labelBehavior:NavigationDestinationLabelBehavior.alwaysShow,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr(context,'Home')),NavigationDestination(icon:const Icon(Icons.list_alt),label:tr(context,'Orders')),NavigationDestination(icon:const Icon(Icons.people_outline),label:tr(context,'Customers')),NavigationDestination(icon:const Icon(Icons.badge_outlined),label:tr(context,'Team')),NavigationDestination(icon:const Icon(Icons.bar_chart),label:tr(context,'Reports'))]));}
+
+
+class OrderCustomerPage extends StatefulWidget {
+ const OrderCustomerPage({super.key,required this.customers,required this.onAdd});
+ final List<RowData> Function() customers;
+ final Future<void> Function() onAdd;
+ @override State<OrderCustomerPage> createState()=>_OrderCustomerPageState();
+}
+class _OrderCustomerPageState extends State<OrderCustomerPage> {
+ String query='';
+ bool adding=false;
+ String searchLabel(BuildContext context){
+ final lang=LanguageScope.of(context);
+ return lang=='ps'?'د مشتري نوم یا شمېره':lang=='fa'?'نام یا شماره مشتری':'Customer name or phone';
+ }
+ @override Widget build(BuildContext context){
+ final customers=widget.customers();
+ final list=customers.where((c)=>matchesCustomer(c,query)).toList();
+ return Scaffold(
+ appBar:AppBar(title:const Tr('New order')),
+ body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:600),child:Padding(
+ padding:const EdgeInsets.all(20),
+ child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+ LinearProgressIndicator(value:0.25,borderRadius:BorderRadius.circular(8)),
+ const SizedBox(height:24),
+ Text(tr(context,'Select customer'),style:Theme.of(context).textTheme.headlineSmall),
+ const SizedBox(height:16),
+ WorkspaceSearchField(query:query,hint:searchLabel(context),onChanged:(v)=>setState(()=>query=v)),
+ const SizedBox(height:12),
+ OutlinedButton.icon(onPressed:adding?null:()async{
+ setState(()=>adding=true);
+ try{await widget.onAdd();}finally{if(mounted)setState(()=>adding=false);}
+ },icon:const Icon(Icons.person_add_outlined),label:const Tr('Add customer')),
+ const SizedBox(height:12),
+ Expanded(child:list.isEmpty?Center(child:Tr(customers.isEmpty?'Your customer list is empty':'No matching customers')):ListView.builder(
+ itemCount:list.length,itemBuilder:(ctx,i){
+ final c=list[i];
+ return Card(child:ListTile(
+ enabled:!adding,
+ leading:const CircleAvatar(child:Icon(Icons.person_outline)),
+ title:Text(val(c,'name')),
+ subtitle:val(c,'phone').isEmpty?null:Text(val(c,'phone'),textDirection:TextDirection.ltr),
+ trailing:Icon(Directionality.of(ctx)==TextDirection.rtl?Icons.chevron_left:Icons.chevron_right),
+ onTap:adding?null:()=>Navigator.pop(context,c)));
+ })),
+ ]))))));
+ }
+}

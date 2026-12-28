@@ -6,10 +6,26 @@ import 'measurement_studio.dart';
 typedef OrderRow=Map<String,dynamic>;
 String orderDate(DateTime d)=>d.toIso8601String().substring(0,10);
 String orderValue(OrderRow r,String k)=>(r[k]??'').toString();
+String normalizeOrderNumber(String raw){
+ var value=raw.trim();
+ const latin='0123456789',arabic='٠١٢٣٤٥٦٧٨٩',persian='۰۱۲۳۴۵۶۷۸۹';
+ for(var i=0;i<10;i++){value=value.replaceAll(arabic[i],latin[i]).replaceAll(persian[i],latin[i]);}
+ return value.replaceAll('٫','.');
+}
+num? parseOrderAmount(String raw){
+ final value=normalizeOrderNumber(raw);
+ if(!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value))return null;
+ final n=num.tryParse(value);
+ return n!=null&&n.isFinite&&n>=0?n:null;
+}
+int? parseOrderQuantity(String raw){
+ final value=normalizeOrderNumber(raw);
+ return RegExp(r'^\d+$').hasMatch(value)?int.tryParse(value):null;
+}
 String? orderValidation(String quantity,String total,String advance){
- final q=int.tryParse(quantity.trim());
- final p=num.tryParse(total.trim());
- final a=num.tryParse(advance.trim());
+ final q=parseOrderQuantity(quantity);
+ final p=parseOrderAmount(total);
+ final a=parseOrderAmount(advance);
  if(q==null||q<1||q>1000)return 'Quantity must be between 1 and 1000.';
  if(p==null||!p.isFinite||p<0||a==null||!a.isFinite||a<0)return 'Enter valid non-negative amounts.';
  if(a>p)return 'Advance cannot exceed total price.';
@@ -25,7 +41,7 @@ class _OrderEditorState extends State<OrderEditor>{
  final form=GlobalKey<FormState>();
  final garment=TextEditingController(text:'Perahan Tunban');
  final quantity=TextEditingController(text:'1');
- final total=TextEditingController(text:'0');
+ final total=TextEditingController();
  final advance=TextEditingController(text:'0');
  final notes=TextEditingController();
  DateTime due=DateUtils.dateOnly(DateTime.now());
@@ -45,11 +61,11 @@ class _OrderEditorState extends State<OrderEditor>{
  garment.text=record==null?'Perahan Tunban':orderValue(record,'garment');
  final saved=StyleNote.decode(record==null?'':orderValue(record,'notes'));
  notes.text=saved.notes;
- preferences..clear()..addAll(saved.preferences);
+ preferences..clear()..addAll(saved.preferences)..remove('card_pattern');
  }
  @override void dispose(){for(final c in [garment,quantity,total,advance,notes]){c.dispose();}super.dispose();}
  String? get problem=>orderValidation(quantity.text,total.text,advance.text);
- double get balance=>(double.tryParse(total.text)??0)-(double.tryParse(advance.text)??0);
+ double get balance=>((parseOrderAmount(total.text)??0)-(parseOrderAmount(advance.text)??0)).toDouble();
  Future<void> chooseDate()async{
  final now=DateUtils.dateOnly(DateTime.now());
  final picked=await showDatePicker(context:context,initialDate:due,firstDate:now.subtract(const Duration(days:365)),lastDate:now.add(const Duration(days:3650)));
@@ -62,16 +78,18 @@ class _OrderEditorState extends State<OrderEditor>{
  if(step<2){FocusScope.of(context).unfocus();setState(()=>step++);return;}
  if(problem!=null||garment.text.trim().isEmpty){message(problem??'Required');return;}
  closing=true;
- Navigator.pop(context,<String,dynamic>{'g':garment.text.trim(),'q':int.parse(quantity.text.trim()),'d':orderDate(due),'p':num.parse(total.text.trim()),'a':num.parse(advance.text.trim()),'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee});
+ Navigator.pop(context,<String,dynamic>{'g':garment.text.trim(),'q':parseOrderQuantity(quantity.text)!,'d':orderDate(due),'p':parseOrderAmount(total.text)!,'a':parseOrderAmount(advance.text)!,'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee});
  }
  void message(String key)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Tr(key)));
  Widget field(TextEditingController c,String label,{bool number=false,int lines=1,bool readOnly=false})=>Padding(padding:const EdgeInsets.only(bottom:12),child:TextFormField(controller:c,readOnly:readOnly,maxLines:lines,keyboardType:number?const TextInputType.numberWithOptions(decimal:true):TextInputType.text,textDirection:number?TextDirection.ltr:null,decoration:InputDecoration(labelText:tr(context,label)),onChanged:(_)=>setState((){})));
+ String money(num value)=>'${widget.currency} ${value.toStringAsFixed(value%1==0?0:2)}';
+ Widget section(IconData icon,String title,List<Widget> children)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Row(children:[Icon(icon,color:Theme.of(context).colorScheme.primary),const SizedBox(width:8),Expanded(child:Tr(title,style:Theme.of(context).textTheme.titleMedium))]),const SizedBox(height:12),...children])));
  Widget pair(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[Expanded(child:Tr(label)),Flexible(child:Text(value,textAlign:TextAlign.end))]));
  @override Widget build(BuildContext context){
  final lang=LanguageScope.of(context);
  final record=chosen;
  final selectedEmployee=widget.employees.where((e)=>e['id']==employee).firstOrNull;
- return Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(16),children:[
+ return Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:const EdgeInsets.all(16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
  const SizedBox(height:12),
  Row(children:[for(int i=0;i<3;i++)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:LinearProgressIndicator(value:i<=step?1:0,minHeight:6)))]),
@@ -81,9 +99,9 @@ class _OrderEditorState extends State<OrderEditor>{
  if(step==0)...[
  DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in widget.measurements)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${orderValue(r,'created_at').split('T').first}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
  const SizedBox(height:12),
- if(record!=null)Card(child:ExpansionTile(title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
- field(garment,'Garment',readOnly:record!=null),
- StylePreferences(lang:lang,values:preferences,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
+ if(record!=null)Card(child:ExpansionTile(shape:const RoundedRectangleBorder(),collapsedShape:const RoundedRectangleBorder(),title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
+ Padding(padding:const EdgeInsets.only(bottom:12),child:InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text))),
+ StylePreferences(lang:lang,values:preferences,initiallyExpanded:record==null,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  field(notes,'Instructions',lines:4),
  DropdownButtonFormField<String>(initialValue:fabric,decoration:InputDecoration(labelText:tr(context,'Fabric provider')),items:[for(final f in ['Customer','Shop'])DropdownMenuItem(value:f,child:Tr(f))],onChanged:(v)=>setState(()=>fabric=v!)),
  ]else if(step==1)...[
@@ -96,14 +114,25 @@ class _OrderEditorState extends State<OrderEditor>{
  Card(child:Padding(padding:const EdgeInsets.all(16),child:pair('Balance','${widget.currency} ${balance.toStringAsFixed(2)}'))),
  if(problem!=null)Tr(problem!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
  ]else...[
- Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
- pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',quantity.text),
+ section(Icons.person_outline,'Customer',[
+ pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',parseOrderQuantity(quantity.text).toString()),
  pair('Due',orderDate(due)),pair('Employee',selectedEmployee==null?tr(context,'Unassigned'):orderValue(selectedEmployee,'name')),
- pair('Fabric provider',tr(context,fabric)),pair('Measurements',record==null?tr(context,'No measurements'):tr(context,'Measurements attached')),
- const Divider(),pair('Total price','${widget.currency} ${total.text}'),pair('Advance payment','${widget.currency} ${advance.text}'),pair('Balance','${widget.currency} ${balance.toStringAsFixed(2)}'),
- if(preferences.isNotEmpty)...[const Divider(),Text(StyleNote('',preferences).summary(lang))],
- if(notes.text.isNotEmpty)...[const Divider(),const Tr('Instructions'),Text(notes.text)]
- ]))),
+ pair('Fabric provider',tr(context,fabric)),
+ ]),
+ section(Icons.straighten,'Measurements',[
+ pair('Measurements',record==null?tr(context,'No measurements'):tr(context,'Measurements attached')),
+ if(record!=null)Wrap(spacing:8,runSpacing:8,children:[for(final e in (record['values'] as Map? ?? {}).entries)Chip(label:Text('${measurementLabel(lang,e.key.toString())}: ${e.value}'))]),
+ if(record!=null)Text(tr(context,orderValue(record,'unit'))),
+ ]),
+ if(preferences.isNotEmpty)StylePreferences(lang:lang,values:preferences,readOnly:true),
+ if(notes.text.trim().isNotEmpty)section(Icons.notes,'Instructions',[Text(notes.text)]),
+ Card(color:const Color(0xff172d3c),child:Padding(padding:const EdgeInsets.all(20),child:DefaultTextStyle.merge(style:const TextStyle(color:Colors.white),child:Column(children:[
+ pair('Total price',money(parseOrderAmount(total.text)??0)),
+ pair('Advance payment',money(parseOrderAmount(advance.text)??0)),
+ const Divider(color:Colors.white38),
+ Row(children:[const Expanded(child:Tr('Balance',style:TextStyle(color:Colors.white))),Text(money(balance),textDirection:TextDirection.ltr,style:const TextStyle(color:Color(0xff25d6b3),fontSize:24,fontWeight:FontWeight.bold))]),
+ ])))),
+
  ],
  ])),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
  if(step>0)...[Expanded(child:OutlinedButton(onPressed:()=>setState(()=>step--),child:const Tr('Back'))),const SizedBox(width:12)],
@@ -115,7 +144,7 @@ class _OrderEditorState extends State<OrderEditor>{
 class ProductionProgress extends StatelessWidget{
  final String status;
  const ProductionProgress({super.key,required this.status});
- static const stages=['New','Assigned','Cutting','Stitching','Finishing','Quality check','Ready','Delivered'];
+ static const stages=['New','Assigned','Cutting','Stitching','Trouser stitching','Finishing','Quality check','Ready','Delivered'];
  @override Widget build(BuildContext context){
  final current=stages.indexOf(status);
  final colors=Theme.of(context).colorScheme;
@@ -132,4 +161,69 @@ class ProductionProgress extends StatelessWidget{
  ]
  ])));
  }
+}
+
+
+final _phoneFormatting = RegExp(r'[\s()+.\-\u200e\u200f]');
+
+bool matchesCustomer(OrderRow customer, String query) {
+  final term = normalizeOrderNumber(query).toLowerCase();
+  if (term.isEmpty) return true;
+  final name = normalizeOrderNumber(orderValue(customer, 'name'));
+  if (name.toLowerCase().contains(term)) return true;
+  final digits = term.replaceAll(_phoneFormatting, '');
+  if (!RegExp(r'^\d+$').hasMatch(digits)) return false;
+  final phone = normalizeOrderNumber(orderValue(customer, 'phone'));
+  return phone.replaceAll(_phoneFormatting, '').contains(digits);
+}
+
+class WorkspaceSearchField extends StatefulWidget {
+  const WorkspaceSearchField({
+    super.key,
+    required this.query,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  final String query;
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<WorkspaceSearchField> createState() => _WorkspaceSearchFieldState();
+}
+
+class _WorkspaceSearchFieldState extends State<WorkspaceSearchField> {
+  late final _controller = TextEditingController(text: widget.query);
+
+  @override
+  void didUpdateWidget(WorkspaceSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.query != _controller.text) _controller.text = widget.query;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: _controller,
+    onChanged: widget.onChanged,
+    textInputAction: TextInputAction.search,
+    decoration: InputDecoration(
+      hintText: widget.hint,
+      prefixIcon: const Icon(Icons.search),
+      suffixIcon: _controller.text.isEmpty ? null : IconButton(
+        tooltip: tr(context, 'Clear search'),
+        icon: const Icon(Icons.clear),
+        onPressed: () {
+          _controller.clear();
+          widget.onChanged('');
+        },
+      ),
+    ),
+  );
 }
