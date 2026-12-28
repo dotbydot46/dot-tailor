@@ -67,8 +67,10 @@ ThemeData dotTheme(Brightness brightness) {
 class DotTailor extends StatelessWidget {
  const DotTailor({super.key});
  @override Widget build(BuildContext context) => ValueListenableBuilder<String>(valueListenable:appLanguage,builder:(context,lang,_)=>LanguageScope(language:lang,child:MaterialApp(
-   locale: Locale(lang=='ps'&&!GlobalMaterialLocalizations.delegate.isSupported(const Locale('ps'))?'fa':lang),
-   supportedLocales: const [Locale('en'),Locale('ps'),Locale('fa')],
+   // Flutter's built-in controls do not fully support Pashto; use Persian for framework strings only.
+   // App labels still use LanguageScope('ps') and RTL.
+   locale: Locale(lang=='ps'?'fa':lang),
+   supportedLocales: const [Locale('en'),Locale('fa')],
    localizationsDelegates: GlobalMaterialLocalizations.delegates,
    builder: (context,child)=>Directionality(textDirection:lang=='en'?TextDirection.ltr:TextDirection.rtl,child:child!),
    title: 'Dot Tailor', debugShowCheckedModeBanner: false,
