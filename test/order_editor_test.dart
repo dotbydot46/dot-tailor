@@ -1,0 +1,43 @@
+import 'package:dot_tailor/order_editor.dart';
+import 'package:dot_tailor/localisation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main(){
+ test('reject invalid order amounts and quantities',(){
+   expect(orderValidation('1','1000','400'),isNull);
+   expect(orderValidation('0','1000','400'),isNotNull);
+   expect(orderValidation('1001','1000','400'),isNotNull);
+   expect(orderValidation('1.5','1000','400'),isNotNull);
+   expect(orderValidation('1','-1','0'),isNotNull);
+   expect(orderValidation('1','100','101'),isNotNull);
+   expect(orderValidation('1','100','NaN'),isNotNull);
+   expect(orderValidation('1','Infinity','0'),isNotNull);
+ });
+ testWidgets('Order wizard reviews payment and returns original measurement ID',(tester)async{
+   Map<String,dynamic>? saved;
+   await tester.pumpWidget(MaterialApp(home:Builder(builder:(context)=>Scaffold(body:TextButton(
+     onPressed:()async{saved=await Navigator.of(context).push<Map<String,dynamic>>(MaterialPageRoute(builder:(_)=>const OrderEditor(customer:'Demo Khan',currency:'AFN',measurements:[{'id':'measure-1','garment':'Perahan Tunban','unit':'cm','created_at':'2026-12-28T09:00:00Z','values':{'qad':100},'notes':'Keep original'}],employees:[])));},
+     child:const Text('Open'),
+   )))));
+   await tester.tap(find.text('Open'));await tester.pumpAndSettle();
+   expect(find.text('Garment and measurements'),findsOneWidget);
+   await tester.tap(find.text('Next'));await tester.pumpAndSettle();
+   final total=find.widgetWithText(TextFormField,'Total price');
+   final advance=find.widgetWithText(TextFormField,'Advance payment');
+   await tester.ensureVisible(total);await tester.enterText(total,'1000');
+   await tester.ensureVisible(advance);await tester.enterText(advance,'400');
+   await tester.tap(find.text('Next'));await tester.pumpAndSettle();
+   expect(find.text('Review order'),findsOneWidget);
+   expect(find.text('AFN 600.00'),findsOneWidget);
+   await tester.tap(find.widgetWithText(FilledButton,'Create order'));await tester.pumpAndSettle();
+   expect(saved?['m'],'measure-1');expect(saved?['p'],1000);expect(saved?['a'],400);
+   expect(saved?['n'],'Keep original');
+   expect(tester.takeException(),isNull);
+ });
+ testWidgets('Pashto order progress translates stage labels',(tester)async{
+   await tester.pumpWidget(LanguageScope(language:'ps',child:const MaterialApp(home:Scaffold(body:ProductionProgress(status:'Stitching')))));
+   expect(find.text('ګنډل'),findsOneWidget);
+   expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value,0.5);
+ });
+}
