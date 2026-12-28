@@ -1,6 +1,12 @@
--- Run enum addition in a separate committed transaction before functions.
+-- Applied to the v03 pilot on 2026-12-28. Do not replay on the upgraded pilot.
+-- Run each numbered section in a separate committed transaction.
+-- 20261228231448 add_trouser_stitching_job_stage
 ALTER TYPE public.job_stage ADD VALUE IF NOT EXISTS 'trouser_stitching';
 
+-- 20261228231456 enable_trouser_stitching_in_mobile_workflow
+-- The guard checks the original PostgreSQL 17 definitions before replacing them.
+-- Stop and compare functions if the baseline differs.
+do $$begin if (select count(*) from pg_proc where pronamespace='private'::regnamespace and (proname,md5(pg_get_functiondef(oid))) in (('v03_advance','1c77db401f9a869ae3f8981c7a7c75b7'),('v03_label','cd867ec5db53e13bda67f8c01bd58314'),('v03_worker_jobs','083c93e45be921d570097c77ca5dc4fd')))<>3 then raise exception 'Unexpected function version'; end if;end $$;
 CREATE OR REPLACE FUNCTION private.v03_advance(s uuid, o uuid, n text)
  RETURNS void
  LANGUAGE plpgsql
@@ -35,7 +41,7 @@ begin
  else raise exception 'Invalid or unauthorized transition';end if;
 end $function$;
 
-CREATE OR REPLACE FUNCTION private.v03_label(st job_state, stage job_stage)
+CREATE OR REPLACE FUNCTION private.v03_label(st public.job_state, stage public.job_stage)
  RETURNS text
  LANGUAGE sql
  IMMUTABLE

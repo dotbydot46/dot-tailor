@@ -1,5 +1,6 @@
--- Dot Tailor initial database schema. Apply to a NEW dedicated Supabase project.
--- Reviewable SQL bootstrap, not a generated CLI migration.
+-- Legacy standalone schema for test/sql/workflow.sql only.
+-- This is not the mobile v03 bootstrap. Never apply it over the pilot.
+-- See docs/database-pilot.md for the active workflow.
 begin;
 create schema if not exists private;
 revoke all on schema private from public;
