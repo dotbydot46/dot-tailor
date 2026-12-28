@@ -36,7 +36,7 @@ ThemeData dotTheme(Brightness brightness,{bool rtl=false}) {
   final dark = brightness == Brightness.dark;
   final colors = ColorScheme.fromSeed(seedColor: dotTeal, brightness: brightness);
   final base = ThemeData(useMaterial3: true, colorScheme: colors);
-  final type = rtl ? base.textTheme.apply(fontSizeFactor:1.05) : base.textTheme;
+  final type = base.textTheme; // Do not scale nullable framework font sizes with TextTheme.apply.
   final outline = OutlineInputBorder(borderRadius: BorderRadius.circular(14),
     borderSide: BorderSide(color: colors.outlineVariant));
   return base.copyWith(
