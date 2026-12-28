@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main(){
  test('all languages keep stable application keys and measurement keys',(){
    expect(translate('en','Orders'),'Orders');
-   expect(translate('ps','Orders'),'سپارښتنې');
+   expect(translate('ps','Orders'),'فرمایشونه');
    expect(translate('fa','Orders'),'سفارش‌ها');
    expect(translate('ps','Unknown customer name'),'Unknown customer name');
    expect(measurementLabel('ps','astin'),'لستوڼی');
