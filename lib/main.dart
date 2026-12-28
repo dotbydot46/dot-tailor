@@ -12,7 +12,7 @@ import 'package:uuid/uuid.dart';
 
 const url = String.fromEnvironment('SUPABASE_URL');
 const key = String.fromEnvironment('SUPABASE_KEY');
-const stages = ['New','Assigned','Cutting','Stitching','Finishing','Quality check','Ready','Delivered'];
+const stages = ['New','Assigned','Cutting','Stitching','Trouser stitching','Finishing','Quality check','Ready','Delivered'];
 const measurementFields = ['Neck','Shoulder','Chest','Waist','Hip','Sleeve length','Arm circumference','Cuff','Shirt length','Trouser length','Thigh','Knee','Ankle','Inside leg'];
 SupabaseClient get api => Supabase.instance.client;
 typedef RowData = Map<String,dynamic>;
@@ -461,7 +461,7 @@ class _ProductionCardState extends State<ProductionCard>{
  final keys=<String>[for(final i in quickMeasurements)if(values.containsKey(tailorFields[i][0]))tailorFields[i][0],for(final k in values.keys)if(!quickMeasurements.any((i)=>tailorFields[i][0]==k))k];
  final savedDesign=StyleNote.decode(val(o,'notes'));final design=StyleNote(savedDesign.notes,Map<String,String>.of(savedDesign.preferences)..remove('card_pattern'));final c=Theme.of(context).colorScheme;
  final primary=widget.actions.containsKey('next')?'next':null;
- return Scaffold(appBar:AppBar(title:Text(local('Production card','د ګڼډلو کارت','کارت خیاطی')),actions:const [LanguageMenu()]),
+ return Scaffold(appBar:AppBar(title:Text(local('Production card','د ګنډلو کارت','کارت خیاطی')),actions:const [LanguageMenu()]),
  body:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,24),children:[
  Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  Row(children:[Expanded(child:Text('#${o['number']}',style:Theme.of(context).textTheme.headlineSmall)),Flexible(child:Chip(label:Tr(val(o,'status'))))]),
@@ -602,7 +602,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  Future<void> orderDetail(RowData o) async {
  final n=nextStatus(val(o,'status'));
  final simple=o['simple']==true;
- final allowed=simple&&n!=null&&n!='Assigned'&&(!worker||['Cutting','Stitching','Finishing','Quality check'].contains(n))&&(!['Ready','Delivered'].contains(n)||owner);
+ final allowed=simple&&n!=null&&n!='Assigned'&&(!worker||['Cutting','Stitching','Trouser stitching','Finishing','Quality check'].contains(n))&&(!['Ready','Delivered'].contains(n)||owner);
  final controls=<String,String>{
  if(!worker&&simple&&active(o)&&o['status']!='Ready'&&o['status']!='Quality check')'assign':'Assign',
  if(owner&&remaining(o)>0&&o['status']!='Cancelled')'pay':'Payment',
@@ -703,7 +703,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
    final width=(constraints.maxWidth-10*(count-1))/count;
    return Wrap(spacing:10,runSpacing:2,children:[
      SizedBox(width:width,child:metric('Active','${orders.where(active).length}',icon:Icons.inventory_2_outlined)),
-     SizedBox(width:width,child:metric('In progress','${orders.where((o)=>['Assigned','Cutting','Stitching','Finishing','Quality check'].contains(o['status'])).length}',icon:Icons.timelapse)),
+     SizedBox(width:width,child:metric('In progress','${orders.where((o)=>['Assigned','Cutting','Stitching','Trouser stitching','Finishing','Quality check'].contains(o['status'])).length}',icon:Icons.timelapse)),
      SizedBox(width:width,child:metric('Ready','${orders.where((o)=>o['status']=='Ready').length}',icon:Icons.task_alt)),
      SizedBox(width:width,child:metric('Overdue','${orders.where(overdue).length}',icon:Icons.event_busy_outlined,warning:true)),
    ]);

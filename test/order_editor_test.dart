@@ -47,7 +47,7 @@ void main(){
  });
  testWidgets('Pashto order progress translates stage labels',(tester)async{
    await tester.pumpWidget(LanguageScope(language:'ps',child:const MaterialApp(home:Scaffold(body:ProductionProgress(status:'Stitching')))));
-   expect(find.text('ګنډل'),findsOneWidget);
-   expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value,0.5);
+   expect(find.text('کمیس ګنډل'),findsOneWidget);
+   expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value,4/9);
  });
 }

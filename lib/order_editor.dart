@@ -144,7 +144,7 @@ class _OrderEditorState extends State<OrderEditor>{
 class ProductionProgress extends StatelessWidget{
  final String status;
  const ProductionProgress({super.key,required this.status});
- static const stages=['New','Assigned','Cutting','Stitching','Finishing','Quality check','Ready','Delivered'];
+ static const stages=['New','Assigned','Cutting','Stitching','Trouser stitching','Finishing','Quality check','Ready','Delivered'];
  @override Widget build(BuildContext context){
  final current=stages.indexOf(status);
  final colors=Theme.of(context).colorScheme;
