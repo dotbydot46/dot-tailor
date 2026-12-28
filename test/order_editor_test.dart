@@ -3,7 +3,41 @@ import 'package:dot_tailor/localisation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:dot_tailor/main.dart' show OrderCustomerPage;
+
 void main(){
+  test('customer matching handles local digits and phone punctuation', () {
+    const row = {'name': 'Safi', 'phone': '+93 (۷۰) 123-4567'};
+    for (final term in ['SAfi', ' ۷۰۱۲۳ ', '٧٠١٢٣', '+93 70', '1234567']) {
+      expect(matchesCustomer(row, term), isTrue, reason: term);
+    }
+    for (final term in ['+', 'abc123', '999', 'null']) {
+      expect(matchesCustomer(row, term), isFalse, reason: term);
+    }
+    expect(matchesCustomer({'phone': null}, 'null'), isFalse);
+  });
+
+  testWidgets('order picker filters by phone and clears an empty result', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: OrderCustomerPage(
+      customers: () => [
+        {'name': 'Ali', 'phone': '070 123-4567'},
+        {'name': 'Safi', 'phone': '079 987-6543'},
+      ],
+      onAdd: () async {},
+    )));
+    await tester.enterText(find.byType(TextField), '۰۷۰۱');
+    await tester.pump();
+    expect(find.text('Ali'), findsOneWidget);
+    expect(find.text('Safi'), findsNothing);
+    await tester.enterText(find.byType(TextField), '555');
+    await tester.pump();
+    expect(find.text('No matching customers'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.clear));
+    await tester.pump();
+    expect(find.text('Safi'), findsOneWidget);
+    expect(find.text('Ali'), findsOneWidget);
+  });
+
  test('reject invalid order amounts and quantities',(){
    expect(orderValidation('1','1000','400'),isNull);
    expect(orderValidation('0','1000','400'),isNotNull);
