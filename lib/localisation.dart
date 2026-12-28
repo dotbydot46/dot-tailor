@@ -2,6 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'New orders':['نوي فرمایشونه','سفارش‌های جدید'],
+ 'Completed':['جوړه وګنډل شوه','دوخت تکمیل شد'],
+ 'Complete order':['جوړه وګنډل شوه','دوخت تکمیل شد'],
+ 'Awaiting collection':['د اخیستلو په تمه','در انتظار تحویل'],
+ 'Contact customer':['له مشتري سره اړیکه ونیسئ','با مشتری تماس بگیرید'],
+ 'Confirm contact manually':['کله چې مو مشتري خبر کړ، لاندې تڼۍ کېکاږئ.','پس از اطلاع دادن به مشتری، دکمهٔ زیر را بزنید.'],
+ 'Customer notified':['مشتري خبر شو','مشتری خبر شد'],
+ 'Mark delivered':['مشتري ته وسپارل شوه','به مشتری تحویل شد'],
+ 'Measurement save failed':['اندازې ثبت نه شوې، بیا هڅه وکړئ.','اندازه‌ها ثبت نشد. دوباره تلاش کنید.'],
  'New customer':['نوی مشتري','مشتری جدید'],
  'In production':['تر کار لاندې','در حال دوخت'],
  'Ready for pickup':['سپارلو ته چمتو','آمادهٔ تحویل'],

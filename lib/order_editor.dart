@@ -34,7 +34,9 @@ String? orderValidation(String quantity,String total,String advance){
 class OrderEditor extends StatefulWidget{
  final String customer,currency;
  final List<OrderRow> measurements,employees;
- const OrderEditor({super.key,required this.customer,required this.currency,required this.measurements,required this.employees});
+ final String defaultUnit;
+ final Future<OrderRow?> Function(String,String,String,Map)? onMeasure;
+ const OrderEditor({super.key,this.defaultUnit='in',this.onMeasure,required this.customer,required this.currency,required this.measurements,required this.employees});
  @override State<OrderEditor> createState()=>_OrderEditorState();
 }
 class _OrderEditorState extends State<OrderEditor>{
@@ -46,14 +48,32 @@ class _OrderEditorState extends State<OrderEditor>{
  final notes=TextEditingController();
  DateTime due=DateUtils.dateOnly(DateTime.now());
  String? measurement,employee;
+ late final versions=List<OrderRow>.of(widget.measurements);
+ bool measuring=false;
+ Future<void> takeMeasurements()async{
+   if(measuring||widget.onMeasure==null)return;
+   setState(()=>measuring=true);
+   try{
+     final current=chosen;
+     final result=await widget.onMeasure!(garment.text,current?['unit']?.toString()??widget.defaultUnit,
+       StyleNote(notes.text,preferences).encode(),(current?['values'] as Map?)??{});
+     if(!mounted||result==null)return;
+     setState((){
+       versions.insert(0,result);
+       selectMeasurement(orderValue(result,'id'));
+     });
+   }catch(_){
+     if(mounted)message('Measurement save failed');
+   }finally{if(mounted)setState(()=>measuring=false);}
+ }
  String fabric='Customer';
  final preferences=<String,String>{};
  int step=0;
  bool closing=false,initialised=false;
- OrderRow? get chosen=>widget.measurements.where((r)=>r['id']==measurement).firstOrNull;
+ OrderRow? get chosen=>versions.where((r)=>r['id']==measurement).firstOrNull;
  @override void didChangeDependencies(){
  super.didChangeDependencies();
- if(!initialised){initialised=true;if(widget.measurements.isNotEmpty)selectMeasurement(orderValue(widget.measurements.first,'id'));}
+ if(!initialised){initialised=true;if(versions.isNotEmpty)selectMeasurement(orderValue(versions.first,'id'));}
  }
  void selectMeasurement(String? id){
  measurement=id;
@@ -97,18 +117,20 @@ class _OrderEditorState extends State<OrderEditor>{
  Tr(['Garment and measurements','Delivery and payment','Review order'][step],style:Theme.of(context).textTheme.titleLarge),
  const SizedBox(height:16),
  if(step==0)...[
- DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in widget.measurements)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${orderValue(r,'created_at').split('T').first}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
+ if(widget.onMeasure!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:OutlinedButton.icon(
+   onPressed:measuring?null:takeMeasurements,icon:const Icon(Icons.straighten),label:const Tr('New measurements'))),
+ if(versions.isNotEmpty)DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in versions)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${orderValue(r,'created_at').split('T').first}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
  const SizedBox(height:12),
  if(record!=null)Card(child:ExpansionTile(shape:const RoundedRectangleBorder(),collapsedShape:const RoundedRectangleBorder(),title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
  Padding(padding:const EdgeInsets.only(bottom:12),child:InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text))),
- StylePreferences(lang:lang,values:preferences,initiallyExpanded:record==null,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
+ StylePreferences(lang:lang,values:preferences,initiallyExpanded:record==null&&widget.onMeasure==null,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  field(notes,'Instructions',lines:4),
  DropdownButtonFormField<String>(initialValue:fabric,decoration:InputDecoration(labelText:tr(context,'Fabric provider')),items:[for(final f in ['Customer','Shop'])DropdownMenuItem(value:f,child:Tr(f))],onChanged:(v)=>setState(()=>fabric=v!)),
  ]else if(step==1)...[
  field(quantity,'Quantity',number:true),
  OutlinedButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today),label:Text('${tr(context,'Due')}: ${orderDate(due)}')),
  const SizedBox(height:12),
- DropdownButtonFormField<String>(initialValue:employee??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Assign employee (optional)')),items:[DropdownMenuItem(value:'',child:Tr('Unassigned')),for(final e in widget.employees)DropdownMenuItem(value:orderValue(e,'id'),child:Text(orderValue(e,'name')))],onChanged:(v)=>setState(()=>employee=v==''?null:v)),
+ if(widget.employees.isNotEmpty)DropdownButtonFormField<String>(initialValue:employee??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Assign employee (optional)')),items:[DropdownMenuItem(value:'',child:Tr('Unassigned')),for(final e in widget.employees)DropdownMenuItem(value:orderValue(e,'id'),child:Text(orderValue(e,'name')))],onChanged:(v)=>setState(()=>employee=v==''?null:v)),
  const SizedBox(height:12),
  field(total,'Total price',number:true),field(advance,'Advance payment',number:true),
  Card(child:Padding(padding:const EdgeInsets.all(16),child:pair('Balance','${widget.currency} ${balance.toStringAsFixed(2)}'))),
@@ -116,7 +138,7 @@ class _OrderEditorState extends State<OrderEditor>{
  ]else...[
  section(Icons.person_outline,'Customer',[
  pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',parseOrderQuantity(quantity.text).toString()),
- pair('Due',orderDate(due)),pair('Employee',selectedEmployee==null?tr(context,'Unassigned'):orderValue(selectedEmployee,'name')),
+ pair('Due',orderDate(due)),if(selectedEmployee!=null)pair('Employee',orderValue(selectedEmployee,'name')),
  pair('Fabric provider',tr(context,fabric)),
  ]),
  section(Icons.straighten,'Measurements',[

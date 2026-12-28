@@ -86,7 +86,7 @@ class CustomerRecords extends StatelessWidget {
                                             leading: Text("#${o['number']}",
                                                 style: t.titleMedium),
                                             title: Tr(val(o, 'garment')),
-                                            subtitle: Tr(val(o, 'status'))));
+                                            subtitle: Tr(shopStatus(o))));
                                   })
                           ]))
                         ])))),
