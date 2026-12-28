@@ -73,7 +73,7 @@ class _OrderEditorState extends State<OrderEditor>{
  OrderRow? get chosen=>versions.where((r)=>r['id']==measurement).firstOrNull;
  @override void didChangeDependencies(){
  super.didChangeDependencies();
- if(!initialised){initialised=true;if(versions.isNotEmpty)selectMeasurement(orderValue(versions.first,'id'));}
+ if(!initialised){initialised=true;if(versions.isNotEmpty){selectMeasurement(orderValue(versions.first,'id'));step=1;}}
  }
  void selectMeasurement(String? id){
  measurement=id;
@@ -91,8 +91,36 @@ class _OrderEditorState extends State<OrderEditor>{
  final picked=await showDatePicker(context:context,initialDate:due,firstDate:now.subtract(const Duration(days:365)),lastDate:now.add(const Duration(days:3650)));
  if(picked!=null&&mounted)setState(()=>due=picked);
  }
+ String recordStamp(OrderRow r){
+   final raw=orderValue(r,'created_at');
+   final date=DateTime.tryParse(raw)?.toLocal();
+   return date==null?raw:date.toString().substring(0,16);
+ }
+ void adjustQuantity(int delta){
+   final value=((parseOrderQuantity(quantity.text)??1)+delta).clamp(1,1000);
+   setState(()=>quantity.text=value.toString());
+ }
+ Widget savedSelection(OrderRow? record){
+   final theme=Theme.of(context);
+   return Card(margin:const EdgeInsets.only(bottom:14),child:ListTile(
+     onTap:()=>setState(()=>step=0),
+     leading:Icon(Icons.straighten,color:theme.colorScheme.primary),
+     title:Tr(record==null?'No measurements':record==versions.first?'Latest measurements':'Measurements'),
+     subtitle:Text([tr(context,garment.text),if(record!=null)recordStamp(record)].join(' · ')),
+     trailing:IconButton(tooltip:tr(context,'Change measurements or design'),onPressed:()=>setState(()=>step=0),icon:const Icon(Icons.edit_outlined)),
+   ));
+ }
+ Widget dateOptions(){
+   final now=DateTime.now();
+   return Wrap(spacing:8,runSpacing:4,children:[
+     for(final option in const {0:'Today',1:'Tomorrow',7:'In 7 days'}.entries)
+       ChoiceChip(label:Tr(option.value),showCheckmark:false,
+         selected:DateUtils.isSameDay(due,DateTime(now.year,now.month,now.day+option.key)),
+         onSelected:(_)=>setState(()=>due=DateTime(now.year,now.month,now.day+option.key))),
+   ]);
+ }
  void proceed(){
- if(closing)return;
+ if(closing||measuring)return;
  if(step==0&&garment.text.trim().isEmpty){message('Required');return;}
  if(step==1&&problem!=null){message(problem!);return;}
  if(step<2){FocusScope.of(context).unfocus();setState(()=>step++);return;}
@@ -119,7 +147,7 @@ class _OrderEditorState extends State<OrderEditor>{
  if(step==0)...[
  if(widget.onMeasure!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:OutlinedButton.icon(
    onPressed:measuring?null:takeMeasurements,icon:const Icon(Icons.straighten),label:const Tr('New measurements'))),
- if(versions.isNotEmpty)DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in versions)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${orderValue(r,'created_at').split('T').first}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
+ if(versions.isNotEmpty)DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in versions)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${recordStamp(r)}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
  const SizedBox(height:12),
  if(record!=null)Card(child:ExpansionTile(shape:const RoundedRectangleBorder(),collapsedShape:const RoundedRectangleBorder(),title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
  Padding(padding:const EdgeInsets.only(bottom:12),child:InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text))),
@@ -127,14 +155,25 @@ class _OrderEditorState extends State<OrderEditor>{
  field(notes,'Instructions',lines:4),
  DropdownButtonFormField<String>(initialValue:fabric,decoration:InputDecoration(labelText:tr(context,'Fabric provider')),items:[for(final f in ['Customer','Shop'])DropdownMenuItem(value:f,child:Tr(f))],onChanged:(v)=>setState(()=>fabric=v!)),
  ]else if(step==1)...[
- field(quantity,'Quantity',number:true),
+ savedSelection(record),
+ Row(children:[
+   Expanded(child:field(quantity,'Quantity',number:true)),
+   const SizedBox(width:8),
+   IconButton.outlined(tooltip:tr(context,'Decrease quantity'),icon:const Icon(Icons.remove),onPressed:parseOrderQuantity(quantity.text)==1?null:()=>adjustQuantity(-1)),
+   IconButton.outlined(tooltip:tr(context,'Increase quantity'),icon:const Icon(Icons.add),onPressed:parseOrderQuantity(quantity.text)==1000?null:()=>adjustQuantity(1)),
+ ]),
+ dateOptions(),const SizedBox(height:6),
  OutlinedButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today),label:Text('${tr(context,'Due')}: ${orderDate(due)}')),
  const SizedBox(height:12),
  if(widget.employees.isNotEmpty)DropdownButtonFormField<String>(initialValue:employee??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Assign employee (optional)')),items:[DropdownMenuItem(value:'',child:Tr('Unassigned')),for(final e in widget.employees)DropdownMenuItem(value:orderValue(e,'id'),child:Text(orderValue(e,'name')))],onChanged:(v)=>setState(()=>employee=v==''?null:v)),
  const SizedBox(height:12),
  field(total,'Total price',number:true),field(advance,'Advance payment',number:true),
- Card(child:Padding(padding:const EdgeInsets.all(16),child:pair('Balance','${widget.currency} ${balance.toStringAsFixed(2)}'))),
- if(problem!=null)Tr(problem!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+ Wrap(spacing:8,children:[
+   ActionChip(label:const Tr('No advance'),onPressed:()=>setState(()=>advance.text='0')),
+   ActionChip(label:const Tr('Paid in full'),onPressed:parseOrderAmount(total.text)==null?null:()=>setState(()=>advance.text=total.text)),
+ ]),
+ if(problem==null)Card(child:Padding(padding:const EdgeInsets.all(16),child:pair('Balance',money(balance))))
+ else if(total.text.isNotEmpty)Tr(problem!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
  ]else...[
  section(Icons.person_outline,'Customer',[
  pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',parseOrderQuantity(quantity.text).toString()),
@@ -144,7 +183,7 @@ class _OrderEditorState extends State<OrderEditor>{
  section(Icons.straighten,'Measurements',[
  pair('Measurements',record==null?tr(context,'No measurements'):tr(context,'Measurements attached')),
  if(record!=null)Wrap(spacing:8,runSpacing:8,children:[for(final e in (record['values'] as Map? ?? {}).entries)Chip(label:Text('${measurementLabel(lang,e.key.toString())}: ${e.value}'))]),
- if(record!=null)Text(tr(context,orderValue(record,'unit'))),
+ if(record!=null)Text('${tr(context,orderValue(record,'unit'))} · ${recordStamp(record)}'),
  ]),
  if(preferences.isNotEmpty)StylePreferences(lang:lang,values:preferences,readOnly:true),
  if(notes.text.trim().isNotEmpty)section(Icons.notes,'Instructions',[Text(notes.text)]),
@@ -152,7 +191,7 @@ class _OrderEditorState extends State<OrderEditor>{
  pair('Total price',money(parseOrderAmount(total.text)??0)),
  pair('Advance payment',money(parseOrderAmount(advance.text)??0)),
  const Divider(color:Colors.white38),
- Row(children:[const Expanded(child:Tr('Balance',style:TextStyle(color:Colors.white))),Text(money(balance),textDirection:TextDirection.ltr,style:const TextStyle(color:Color(0xff25d6b3),fontSize:24,fontWeight:FontWeight.bold))]),
+ Row(children:[const Expanded(child:Tr('Balance',style:TextStyle(color:Colors.white))),Flexible(child:Text(money(balance),textDirection:TextDirection.ltr,style:const TextStyle(color:Color(0xff25d6b3),fontSize:24,fontWeight:FontWeight.bold)))]),
  ])))),
 
  ],
