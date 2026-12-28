@@ -56,23 +56,37 @@ void main(){
    await tester.ensureVisible(find.text(translate('ps','Create an account')));
    expect(tester.takeException(),isNull);
  });
- test('Registration accepts eight characters and validates local email codes',(){
+ test('Registration accepts eight characters and validates email addresses',(){
    expect(validNewPassword('seven77'),isFalse);
    expect(validNewPassword('eight888'),isTrue);
    expect(validAuthEmail('user@example.com'),isTrue);
    expect(validAuthEmail('invalid-email'),isFalse);
-   expect(validEmailCode('۱۲۳۴۵۶'),isTrue);
-   expect(validEmailCode('12345'),isFalse);
+
+ });
+ test('Auth callback accepts only exact PKCE code URLs',(){
+   expect(authCallbackCode(Uri.parse('$confirmRedirect?code=test')), 'test');
+   expect(authCallbackCode(Uri.parse('$recoveryRedirect?code=test')), 'test');
+   expect(authCallbackCode(Uri.parse('$recoveryRedirect#access_token=untrusted')),isNull);
+   expect(authCallbackCode(Uri.parse('$recoveryRedirect?code=a&code=b')),isNull);
+   expect(authCallbackCode(Uri.parse('$recoveryRedirect?code=test&error=expired')),isNull);
+   expect(authCallbackCode(Uri.parse('https://example.com/recovery?code=test')),isNull);
+ });
+ testWidgets('Confirmation screen explains email link without asking for OTP',(tester)async{
+   await tester.pumpWidget(const MaterialApp(home:Login(initialStep:AuthStep.confirm)));
+   expect(find.text('Open the confirmation link in your email.'),findsOneWidget);
+   expect(find.byType(TextField),findsOneWidget);
+   expect(find.text('Resend email'),findsOneWidget);
+   expect(find.text('Back to sign in'),findsOneWidget);
  });
  testWidgets('Password recovery opens a simple email-only form',(tester)async{
    await tester.pumpWidget(const MaterialApp(home:Login()));
    final forgot=find.text('Forgot password?');
    await tester.ensureVisible(forgot);
    await tester.tap(forgot);await tester.pumpAndSettle();
-   expect(find.text('Send recovery code'),findsOneWidget);
+   expect(find.text('Send reset link'),findsOneWidget);
    expect(find.byType(TextField),findsOneWidget);
-   await tester.ensureVisible(find.text('Send recovery code'));
-   await tester.tap(find.text('Send recovery code'));await tester.pumpAndSettle();
+   await tester.ensureVisible(find.text('Send reset link'));
+   await tester.tap(find.text('Send reset link'));await tester.pumpAndSettle();
    expect(find.text('Enter a valid email address.'),findsOneWidget);
    final back=find.text('Back to sign in');await tester.ensureVisible(back);await tester.tap(back);await tester.pumpAndSettle();
    expect(find.text('Welcome to Dot Tailor'),findsOneWidget);
