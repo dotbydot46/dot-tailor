@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'garment_preferences.dart';
 
 const tailorFields = [["qad","Shirt length","قد / اوږدوالی","قد"],["astin","Sleeve length","لستوڼی","آستین"],["shana","Shoulder width","اوږه","شانه"],["yakhan","Collar circumference","غاړه","یخن"],["sina","Chest","سینه","سینه"],["kamar","Waist width","ملا","کمر"],["baghal","Armhole depth","تخرګ","بغل"],["bazu","Upper arm circumference","مټ","بازو"],["mori_astin","Cuff opening","د لستوڼي خوله","موری آستین"],["daman","Bottom hem","لمن","دامن"],["patti","Placket length","پټۍ","پټی"],["chak","Side slit","چاک","چاک"],["partoog_qad","Trouser length","د پرتوګ قد","قد تنبان"],["pacha","Ankle flat width","پاېڅه","پاچه"],["asan","Rise","فاق / منځ","آسن"],["ran","Thigh width","ورون","ران"],["kamar_tunban","Waistband circumference","د پرتوګ ملا","کمر تنبان"]];
 const guides = <List<double>>[
@@ -13,16 +14,18 @@ class _StudioState extends State<MeasurementStudio> {
  late final Map<String,TextEditingController> inputs;
  late final TextEditingController notes,garment;
  final form=GlobalKey<FormState>();
+ late final Map<String,String> preferences;
  String lang='ps'; int selected=0; bool trousers=false;
  String label(List<String> f)=>f[lang=='ps'?2:lang=='fa'?3:1];
- @override void initState(){super.initState();inputs={for(final f in tailorFields) f[0]:TextEditingController(text:widget.old[f[0]]?.toString()??''),for(final e in widget.old.entries) if(!tailorFields.any((f)=>f[0]==e.key)) e.key.toString():TextEditingController(text:e.value.toString())};notes=TextEditingController(text:widget.notes);garment=TextEditingController(text:widget.garment);}
+ @override void initState(){super.initState();inputs={for(final f in tailorFields) f[0]:TextEditingController(text:widget.old[f[0]]?.toString()??''),for(final e in widget.old.entries) if(!tailorFields.any((f)=>f[0]==e.key)) e.key.toString():TextEditingController(text:e.value.toString())};final saved=StyleNote.decode(widget.notes);preferences=Map.of(saved.preferences);notes=TextEditingController(text:saved.notes);garment=TextEditingController(text:widget.garment);}
  @override void dispose(){for(final c in inputs.values){c.dispose();}notes.dispose();garment.dispose();super.dispose();}
  String? validate(String? v){if(v==null||v.trim().isEmpty)return null;final n=num.tryParse(v.trim());return n==null||!n.isFinite||n<=0?'Use a positive number':null;}
- void save(){if(!form.currentState!.validate())return;final values=<String,num>{};for(final e in inputs.entries){final v=e.value.text.trim();if(v.isEmpty)continue;if(validate(v)!=null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Check measurements in both garment tabs')));return;}values[e.key]=num.parse(v);}if(values.isEmpty||garment.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter garment and at least one measurement')));return;}FocusScope.of(context).unfocus();Navigator.pop(context,{'values':values,'garment':garment.text.trim(),'notes':notes.text.trim()});}
+ void save(){if(!form.currentState!.validate())return;final values=<String,num>{};for(final e in inputs.entries){final v=e.value.text.trim();if(v.isEmpty)continue;if(validate(v)!=null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Check measurements in both garment tabs')));return;}values[e.key]=num.parse(v);}if(values.isEmpty||garment.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter garment and at least one measurement')));return;}FocusScope.of(context).unfocus();Navigator.pop(context,{'values':values,'garment':garment.text.trim(),'notes':StyleNote(notes.text,preferences).encode()});}
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Measurement studio')),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:save,child:const Text('Save new measurement version')))),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
  DropdownButton<String>(value:lang,items:const [DropdownMenuItem(value:'ps',child:Text('پښتو')),DropdownMenuItem(value:'fa',child:Text('دری')),DropdownMenuItem(value:'en',child:Text('English'))],onChanged:(v)=>setState(()=>lang=v!)),
  TextField(controller:garment,decoration:const InputDecoration(labelText:'Garment')),
+ StylePreferences(lang:lang,values:preferences,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  const SizedBox(height:12),
  SegmentedButton<bool>(segments:[ButtonSegment(value:false,label:Text(lang=='ps'?'کمیس':lang=='fa'?'پیراهن':'Kameez')),ButtonSegment(value:true,label:Text(lang=='ps'?'پرتوګ':lang=='fa'?'تنبان':'Partoog'))],selected:{trousers},onSelectionChanged:(v)=>setState((){trousers=v.first;selected=trousers?12:0;})),
  const SizedBox(height:12),
