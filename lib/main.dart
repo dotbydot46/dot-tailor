@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+part 'customer_records.dart';
+
 const url = String.fromEnvironment('SUPABASE_URL');
 const key = String.fromEnvironment('SUPABASE_KEY');
 const stages = ['New','Assigned','Cutting','Stitching','Trouser stitching','Finishing','Quality check','Ready','Delivered'];
@@ -581,7 +583,21 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  if(result==null||!mounted)return;
  await action(()async{await api.rpc('v03_save_measurement',params:{'s':shop,'c':c['id'],'g':result['garment'],'u':latest?['unit']??settings['unit'],'v':result['values'],'n':result['notes']});});
  }
- Future<void> customerDetail(RowData c) async{try{final m=await measurements(c);if(!mounted)return;final choice=await stableDialog<String>(context,(ctx)=>AlertDialog(title:Text(val(c,'name')),content:SizedBox(width:440,child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(val(c,'phone')),Text(val(c,'notes')),const Divider(),const Tr('Measurement history'),for(final v in m)ListTile(title:Text('${tr(ctx,val(v,'garment'))} · ${tr(ctx,val(v,'unit'))}'),subtitle:Text('${val(v,'created_at').substring(0,10)}\n${(v['values'] as Map).entries.map((e)=>'${measurementLabel(LanguageScope.of(ctx),e.key.toString())}: ${e.value}').join(' · ')}${val(v,'notes').isEmpty?'':'\n'+StyleNote.decode(val(v,'notes')).display(LanguageScope.of(ctx))}')),const Divider(),const Tr('Order history'),for(final o in orders.where((o)=>o['customer_id']==c['id']))ListTile(title:Text('#${o['number']} · ${tr(ctx,val(o,'garment'))}'),subtitle:Tr(val(o,'status')))]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,'edit'),child:const Tr('Edit')),FilledButton(onPressed:()=>Navigator.pop(ctx,'measure'),child:const Tr('New measurements'))]));if(!mounted)return;if(choice=='edit')await customerForm(c);if(choice=='measure')await addMeasure(c,m);}catch(e){if(mounted)showError(context,e);}}
+ Future<void> customerDetail(RowData c) async {
+   try {
+     final records=await measurements(c);
+     if(!mounted)return;
+     final route=MaterialPageRoute<String>(builder:(_)=>CustomerRecords(
+       customer:c,records:records,
+       orders:orders.where((o)=>o['customer_id']==c['id']).toList(),
+     ));
+     final choice=await Navigator.of(context).push(route);
+     await route.completed;
+     if(!mounted)return;
+     if(choice=='edit')await customerForm(c);
+     if(choice=='measure')await addMeasure(c,records);
+   } catch(e){if(mounted)showError(context,e);}
+ }
  Future<void> employeeForm([RowData? e]) async{final d=await editFields(context,e==null?'Add employee':'Edit employee',[Field('name','Name',e?['name']??''),Field('phone','Phone',e?['phone']??'',null,false),Field('role_name','Role',e?['role_name']??'Tailor')]);if(d==null||!mounted)return;await action(()async{final r=d;if(e==null){await api.from('employees').insert({'shop_id':shop,...r});}else{await api.from('employees').update(r).eq('shop_id',shop).eq('id',e['id']);}});}
  Future<void> invite(RowData e) async{try{final token=await api.rpc('create_invite',params:{'emp':e['id']});if(!mounted)return;await stableDialog<void>(context,(ctx)=>AlertDialog(title:const Tr('Invitation · valid 24 hours'),content:SelectableText('$token'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Tr('Close'))]));}catch(e){if(mounted)showError(context,e);}}
  Future<RowData?> pick(String title,List<RowData> list,String Function(RowData) label) =>stableDialog<RowData>(context,(ctx)=>SimpleDialog(title:Tr(title),children:[for(final r in list)SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,r),child:Tr(label(r))),if(list.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Tr('No records available'))]));
