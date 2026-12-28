@@ -456,14 +456,14 @@ class _ProductionCardState extends State<ProductionCard>{
  final values=stored is Map?Map<String,dynamic>.from(stored):<String,dynamic>{};
  final unit=(snap?['unit']??'').toString();
  final keys=<String>[for(final i in quickMeasurements)if(values.containsKey(tailorFields[i][0]))tailorFields[i][0],for(final k in values.keys)if(!quickMeasurements.any((i)=>tailorFields[i][0]==k))k];
- final design=StyleNote.decode(val(o,'notes'));final c=Theme.of(context).colorScheme;
+ final savedDesign=StyleNote.decode(val(o,'notes'));final design=StyleNote(savedDesign.notes,Map<String,String>.of(savedDesign.preferences)..remove('card_pattern'));final c=Theme.of(context).colorScheme;
  final primary=widget.actions.containsKey('next')?'next':null;
- return Scaffold(appBar:AppBar(title:Text(local('Production card','د خیاطۍ کارت','کارت خیاطی')),actions:const [LanguageMenu()]),
+ return Scaffold(appBar:AppBar(title:Text(local('Production card','د ګڼډلو کارت','کارت خیاطی')),actions:const [LanguageMenu()]),
  body:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,24),children:[
  Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
- Text('#${o['number']}',style:Theme.of(context).textTheme.headlineMedium),
+ Row(children:[Expanded(child:Text('#${o['number']}',style:Theme.of(context).textTheme.headlineSmall)),Flexible(child:Chip(label:Tr(val(o,'status'))))]),
  Text(tr(context,val(o,'garment')),style:Theme.of(context).textTheme.titleLarge),
- const SizedBox(height:8),pair('Status',tr(context,val(o,'status'))),pair('Quantity',val(o,'quantity')),pair('Due',val(o,'due_date')),
+ const SizedBox(height:8),pair('Quantity',val(o,'quantity')),pair('Due',val(o,'due_date')),
  if(val(o,'fabric').isNotEmpty)pair('Fabric provider',tr(context,val(o,'fabric'))),
  if(widget.customer!=null)pair('Customer',widget.customer!),if(widget.employee!=null)pair('Employee',widget.employee!),
  if(widget.total!=null)...[const Divider(),pair('Total price',widget.total!),pair('Balance',widget.balance??'')],
@@ -472,14 +472,14 @@ class _ProductionCardState extends State<ProductionCard>{
  const SizedBox(height:16),
  Row(children:[Expanded(child:Tr('Measurements',style:Theme.of(context).textTheme.titleLarge)),if(unit.isNotEmpty)Tr(unit)]),const SizedBox(height:8),
  if(values.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(16),child:Tr('No measurements')))else
- LayoutBuilder(builder:(context,limits){final count=limits.maxWidth>=600?4:2;final width=(limits.maxWidth-(count-1)*8)/count;return Wrap(spacing:8,runSpacing:8,children:[
+ LayoutBuilder(builder:(context,limits){final count=limits.maxWidth>=600?4:limits.maxWidth>=320?3:2;final width=(limits.maxWidth-(count-1)*8)/count;return Wrap(spacing:8,runSpacing:8,children:[
  for(final k in keys)SizedBox(width:width,child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(14),border:Border.all(color:c.outlineVariant)),child:Column(children:[
  Text(measurementLabel(lang,k),textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodyMedium),const SizedBox(height:6),
- Text(productionMeasure(values[k],unit),textDirection:TextDirection.ltr,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),if(unit.isNotEmpty)Tr(unit,style:Theme.of(context).textTheme.bodySmall),
+ Text(productionMeasure(values[k],unit),textDirection:TextDirection.ltr,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)), 
  ]))),
  ]);}),
  const SizedBox(height:16),
- if(design.preferences.isNotEmpty)StylePreferences(lang:lang,values:design.preferences,readOnly:true,initiallyExpanded:true)else Card(child:Padding(padding:const EdgeInsets.all(16),child:Text(local('No design options saved','ډیزاین نه دی ټاکل شوی','طرح انتخاب نشده است')))),
+ if(design.preferences.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(local('Selected designs','ټاکل شوي ډیزاینونه','طرح‌های انتخاب شده'),style:Theme.of(context).textTheme.titleLarge),const SizedBox(height:8),for(final f in styleFields.where((f)=>f.choices.containsKey(design.preferences[f.key])))Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[SizedBox(width:56,height:44,child:CustomPaint(painter:StyleSketch(f.key,design.preferences[f.key]!,c.primary))),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(f.labels[language],style:Theme.of(context).textTheme.bodySmall),Text(f.choices[design.preferences[f.key]]![language],style:Theme.of(context).textTheme.titleSmall)])),Icon(Icons.check_circle_outline,color:c.primary,size:20)]))])))else Card(child:Padding(padding:const EdgeInsets.all(16),child:Text(local('No design options saved','ډیزاین نه دی ټاکل شوی','طرح انتخاب نشده است')))),
  if(design.notes.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Tr('Instructions'),const SizedBox(height:8),Text(design.notes)]))),
  if(o['simple']!=true)const Tr('Multiple production jobs: this pilot shows a summary only.')else ProductionProgress(status:val(o,'status')),
  if(approving)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
