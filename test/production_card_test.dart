@@ -33,6 +33,7 @@ void main(){
    for(final label in ['Measurements checked','Collar matches selected design','Sleeves and cuffs checked','Pockets and placket checked','Stitching quality checked','Garments finished and clean','Buttons checked','Garments ironed','Garments packed']){
      final tile=find.widgetWithText(CheckboxListTile,label);
      await tester.scrollUntilVisible(tile,180,scrollable:find.byType(Scrollable).first);
+     await tester.ensureVisible(tile);await tester.pumpAndSettle();
      await tester.tap(tile);await tester.pumpAndSettle();
    }
    expect(tester.widget<FilledButton>(button).onPressed,isNotNull);
