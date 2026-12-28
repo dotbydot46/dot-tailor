@@ -31,6 +31,7 @@ class _OrderEditorState extends State<OrderEditor>{
  DateTime due=DateUtils.dateOnly(DateTime.now());
  String? measurement,employee;
  String fabric='Customer';
+ final preferences=<String,String>{};
  int step=0;
  bool closing=false,initialised=false;
  OrderRow? get chosen=>widget.measurements.where((r)=>r['id']==measurement).firstOrNull;
@@ -42,7 +43,9 @@ class _OrderEditorState extends State<OrderEditor>{
  measurement=id;
  final record=chosen;
  garment.text=record==null?'Perahan Tunban':orderValue(record,'garment');
- notes.text=record==null?'':StyleNote.decode(orderValue(record,'notes')).display(LanguageScope.of(context));
+ final saved=StyleNote.decode(record==null?'':orderValue(record,'notes'));
+ notes.text=saved.notes;
+ preferences..clear()..addAll(saved.preferences);
  }
  @override void dispose(){for(final c in [garment,quantity,total,advance,notes]){c.dispose();}super.dispose();}
  String? get problem=>orderValidation(quantity.text,total.text,advance.text);
@@ -59,7 +62,7 @@ class _OrderEditorState extends State<OrderEditor>{
  if(step<2){FocusScope.of(context).unfocus();setState(()=>step++);return;}
  if(problem!=null||garment.text.trim().isEmpty){message(problem??'Required');return;}
  closing=true;
- Navigator.pop(context,<String,dynamic>{'g':garment.text.trim(),'q':int.parse(quantity.text.trim()),'d':orderDate(due),'p':num.parse(total.text.trim()),'a':num.parse(advance.text.trim()),'f':fabric,'n':notes.text.trim(),'m':measurement,'e':employee});
+ Navigator.pop(context,<String,dynamic>{'g':garment.text.trim(),'q':int.parse(quantity.text.trim()),'d':orderDate(due),'p':num.parse(total.text.trim()),'a':num.parse(advance.text.trim()),'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee});
  }
  void message(String key)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Tr(key)));
  Widget field(TextEditingController c,String label,{bool number=false,int lines=1,bool readOnly=false})=>Padding(padding:const EdgeInsets.only(bottom:12),child:TextFormField(controller:c,readOnly:readOnly,maxLines:lines,keyboardType:number?const TextInputType.numberWithOptions(decimal:true):TextInputType.text,textDirection:number?TextDirection.ltr:null,decoration:InputDecoration(labelText:tr(context,label)),onChanged:(_)=>setState((){})));
@@ -80,6 +83,7 @@ class _OrderEditorState extends State<OrderEditor>{
  const SizedBox(height:12),
  if(record!=null)Card(child:ExpansionTile(title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
  field(garment,'Garment',readOnly:record!=null),
+ StylePreferences(lang:lang,values:preferences,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  field(notes,'Instructions',lines:4),
  DropdownButtonFormField<String>(initialValue:fabric,decoration:InputDecoration(labelText:tr(context,'Fabric provider')),items:[for(final f in ['Customer','Shop'])DropdownMenuItem(value:f,child:Tr(f))],onChanged:(v)=>setState(()=>fabric=v!)),
  ]else if(step==1)...[
@@ -97,6 +101,7 @@ class _OrderEditorState extends State<OrderEditor>{
  pair('Due',orderDate(due)),pair('Employee',selectedEmployee==null?tr(context,'Unassigned'):orderValue(selectedEmployee,'name')),
  pair('Fabric provider',tr(context,fabric)),pair('Measurements',record==null?tr(context,'No measurements'):tr(context,'Measurements attached')),
  const Divider(),pair('Total price','${widget.currency} ${total.text}'),pair('Advance payment','${widget.currency} ${advance.text}'),pair('Balance','${widget.currency} ${balance.toStringAsFixed(2)}'),
+ if(preferences.isNotEmpty)...[const Divider(),Text(StyleNote('',preferences).summary(lang))],
  if(notes.text.isNotEmpty)...[const Divider(),const Tr('Instructions'),Text(notes.text)]
  ]))),
  ],
