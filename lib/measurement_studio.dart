@@ -62,7 +62,7 @@ class _StudioState extends State<MeasurementStudio> {
  });
  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Tr('Measurement studio'),actions:const [LanguageMenu()]),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:save,child:const Tr('Save new measurement version')))),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
- TextField(controller:garment,decoration:InputDecoration(labelText:tr(context,'Garment'))),
+ if(garment.text=='Perahan Tunban') InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text)) else TextField(controller:garment,decoration:InputDecoration(labelText:tr(context,'Garment'))),
  const SizedBox(height:12),
  Card(child:Column(children:[SizedBox(height:190,width:double.infinity,child:CustomPaint(painter:GarmentPainter(trousers,selected))),Text(lang=='ps'?(cardLabels[selected]??label(tailorFields[selected])):label(tailorFields[selected]),style:Theme.of(context).textTheme.titleMedium),Padding(padding:const EdgeInsets.fromLTRB(12,4,12,12),child:Text(measurementHelp(lang,selected),textAlign:TextAlign.center))])),
  Text('${tr(context,'Unit')}: ${tr(context,widget.unit)} · ${tr(context,'Keep the same measurement method for repeat orders.')}'),
