@@ -709,9 +709,9 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
    ]);
  });
 
- Widget searchBox(String hint)=>TextField(key:ValueKey(tab),
-   decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:tr(context,hint)),
-   onChanged:(s)=>setState(()=>search=s.trim().toLowerCase()));
+ Widget searchBox(String hint)=>WorkspaceSearchField(
+   key:ValueKey(tab), query:search, hint:tr(context,hint),
+   onChanged:(s)=>setState(()=>search=s));
 
  Widget financeCard() => Container(
    width:double.infinity,padding:const EdgeInsets.all(20),
@@ -742,7 +742,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
    final c=Theme.of(context).colorScheme;
    if(worker||tab==1){
      final list=orders.where((o){
-       final matches=normalizeOrderNumber('#${o['number']} ${o['garment']} ${tr(context,val(o,'garment'))} ${worker?'':customerName(o)}').toLowerCase().contains(normalizeOrderNumber(search));
+       final matches=normalizeOrderNumber('#${o['number']} ${o['garment']} ${tr(context,val(o,'garment'))} ${worker?'':customerName(o)}').toLowerCase().contains(normalizeOrderNumber(search).toLowerCase());
        final filter=orderFilter=='All'||(orderFilter=='Active'&&active(o))||(orderFilter=='Overdue'&&overdue(o))||val(o,'status')==orderFilter;
        return matches&&filter;
      }).toList();
@@ -763,7 +763,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
      ]);
    }
    if(tab==2){
-     final list=customers.where((record)=>normalizeOrderNumber('${record['name']} ${record['phone']}').toLowerCase().contains(normalizeOrderNumber(search))).toList();
+     final list=customers.where((record)=>matchesCustomer(record,search)).toList();
      return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
        heading('Customers','Contact details, measurements and order history'),
        searchBox('Search name or phone number'),const SizedBox(height:12),
@@ -828,8 +828,8 @@ class _OrderCustomerPageState extends State<OrderCustomerPage> {
  return lang=='ps'?'د مشتري نوم یا شمېره':lang=='fa'?'نام یا شماره مشتری':'Customer name or phone';
  }
  @override Widget build(BuildContext context){
- final q=query.trim().toLowerCase();
- final list=widget.customers().where((c)=>val(c,'name').toLowerCase().contains(q)||val(c,'phone').contains(q)).toList();
+ final customers=widget.customers();
+ final list=customers.where((c)=>matchesCustomer(c,query)).toList();
  return Scaffold(
  appBar:AppBar(title:const Tr('New order')),
  body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:600),child:Padding(
@@ -839,14 +839,14 @@ class _OrderCustomerPageState extends State<OrderCustomerPage> {
  const SizedBox(height:24),
  Text(tr(context,'Select customer'),style:Theme.of(context).textTheme.headlineSmall),
  const SizedBox(height:16),
- TextField(onChanged:(v)=>setState(()=>query=v),decoration:InputDecoration(hintText:searchLabel(context),prefixIcon:const Icon(Icons.search))),
+ WorkspaceSearchField(query:query,hint:searchLabel(context),onChanged:(v)=>setState(()=>query=v)),
  const SizedBox(height:12),
  OutlinedButton.icon(onPressed:adding?null:()async{
  setState(()=>adding=true);
  try{await widget.onAdd();}finally{if(mounted)setState(()=>adding=false);}
  },icon:const Icon(Icons.person_add_outlined),label:const Tr('Add customer')),
  const SizedBox(height:12),
- Expanded(child:list.isEmpty?const Center(child:Tr('No records available')):ListView.builder(
+ Expanded(child:list.isEmpty?Center(child:Tr(customers.isEmpty?'Your customer list is empty':'No matching customers')):ListView.builder(
  itemCount:list.length,itemBuilder:(ctx,i){
  final c=list[i];
  return Card(child:ListTile(

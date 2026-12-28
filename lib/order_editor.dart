@@ -162,3 +162,68 @@ class ProductionProgress extends StatelessWidget{
  ])));
  }
 }
+
+
+final _phoneFormatting = RegExp(r'[\s()+.\-\u200e\u200f]');
+
+bool matchesCustomer(OrderRow customer, String query) {
+  final term = normalizeOrderNumber(query).toLowerCase();
+  if (term.isEmpty) return true;
+  final name = normalizeOrderNumber(orderValue(customer, 'name'));
+  if (name.toLowerCase().contains(term)) return true;
+  final digits = term.replaceAll(_phoneFormatting, '');
+  if (!RegExp(r'^\d+$').hasMatch(digits)) return false;
+  final phone = normalizeOrderNumber(orderValue(customer, 'phone'));
+  return phone.replaceAll(_phoneFormatting, '').contains(digits);
+}
+
+class WorkspaceSearchField extends StatefulWidget {
+  const WorkspaceSearchField({
+    super.key,
+    required this.query,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  final String query;
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<WorkspaceSearchField> createState() => _WorkspaceSearchFieldState();
+}
+
+class _WorkspaceSearchFieldState extends State<WorkspaceSearchField> {
+  late final _controller = TextEditingController(text: widget.query);
+
+  @override
+  void didUpdateWidget(WorkspaceSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.query != _controller.text) _controller.text = widget.query;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: _controller,
+    onChanged: widget.onChanged,
+    textInputAction: TextInputAction.search,
+    decoration: InputDecoration(
+      hintText: widget.hint,
+      prefixIcon: const Icon(Icons.search),
+      suffixIcon: _controller.text.isEmpty ? null : IconButton(
+        tooltip: tr(context, 'Clear search'),
+        icon: const Icon(Icons.clear),
+        onPressed: () {
+          _controller.clear();
+          widget.onChanged('');
+        },
+      ),
+    ),
+  );
+}
