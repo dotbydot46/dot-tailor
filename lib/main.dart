@@ -430,6 +430,36 @@ String productionMeasure(dynamic value,String unit){
  final whole=eighth~/8;
  return eighth%8==0?'$whole':'${whole==0?'':whole.toString()}${suffix[eighth%8]}';
 }
+// The stored stages remain available to older clients.
+String shopStatus(RowData order) {
+  switch (order['status']) {
+    case 'Assigned':
+    case 'Cutting':
+    case 'Stitching':
+    case 'Trouser stitching':
+    case 'Finishing':
+    case 'Quality check':
+      return 'In progress';
+    case 'Ready':
+      return order['contacted_at'] == null ? 'Completed' : 'Awaiting collection';
+    default:
+      return val(order, 'status');
+  }
+}
+
+Map<String,String> shopActions(RowData order, {required bool worker,required bool owner,required bool canAssign,required bool unpaid}) {
+  final status=shopStatus(order);
+  final single=order['simple']==true;
+  final open=single && (status=='New'||status=='In progress');
+  return {
+    if(open && (!worker || !['New','Quality check'].contains(order['status']))) 'complete':'Complete order',
+    if(!worker && open && canAssign && order['status']!='Quality check') 'assign':'Assign',
+    if(owner && unpaid && status!='Cancelled') 'pay':'Payment',
+    if(!worker && status=='Completed') 'contact':'Contact customer',
+    if(owner && single && order['status']=='Ready') 'deliver':'Mark delivered',
+  };
+}
+
 class ProductionCard extends StatefulWidget{
  final RowData order; final Map<String,String> actions;
  final String? next,customer,employee,total,balance;
@@ -463,11 +493,11 @@ class _ProductionCardState extends State<ProductionCard>{
  final unit=(snap?['unit']??'').toString();
  final keys=<String>[for(final i in quickMeasurements)if(values.containsKey(tailorFields[i][0]))tailorFields[i][0],for(final k in values.keys)if(!quickMeasurements.any((i)=>tailorFields[i][0]==k))k];
  final savedDesign=StyleNote.decode(val(o,'notes'));final design=StyleNote(savedDesign.notes,Map<String,String>.of(savedDesign.preferences)..remove('card_pattern'));final c=Theme.of(context).colorScheme;
- final primary=widget.actions.containsKey('next')?'next':null;
+ final primary=const ['complete','contact','deliver','next'].where(widget.actions.containsKey).firstOrNull;
  return Scaffold(appBar:AppBar(title:Text(local('Production card','د ګنډلو کارت','کارت خیاطی')),actions:const [LanguageMenu()]),
  body:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,24),children:[
  Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
- Row(children:[Expanded(child:Text('#${o['number']}',style:Theme.of(context).textTheme.headlineSmall)),Flexible(child:Chip(label:Tr(val(o,'status'))))]),
+ Row(children:[Expanded(child:Text('#${o['number']}',style:Theme.of(context).textTheme.headlineSmall)),Flexible(child:Chip(label:Tr(shopStatus(o))))]),
  Text(tr(context,val(o,'garment')),style:Theme.of(context).textTheme.titleLarge),
  const SizedBox(height:8),pair('Quantity',val(o,'quantity')),pair('Due',val(o,'due_date')),
  if(val(o,'fabric').isNotEmpty)pair('Fabric provider',tr(context,val(o,'fabric'))),
@@ -487,7 +517,7 @@ class _ProductionCardState extends State<ProductionCard>{
  const SizedBox(height:16),
  if(design.preferences.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(local('Selected designs','ټاکل شوي ډیزاینونه','طرح‌های انتخاب شده'),style:Theme.of(context).textTheme.titleLarge),const SizedBox(height:8),for(final f in styleFields.where((f)=>f.choices.containsKey(design.preferences[f.key])))Padding(key:ValueKey('style:${f.key}:${design.preferences[f.key]}'),padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[SizedBox(width:56,height:44,child:CustomPaint(painter:StyleSketch(f.key,design.preferences[f.key]!,c.primary))),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(f.labels[language],style:Theme.of(context).textTheme.bodySmall?.copyWith(color:c.onSurfaceVariant)),Text(f.choices[design.preferences[f.key]]![language],style:Theme.of(context).textTheme.titleMedium?.copyWith(color:c.primary,fontWeight:FontWeight.w700))])),Icon(Icons.check_circle_outline,color:c.primary,size:20)]))])))else Card(child:Padding(padding:const EdgeInsets.all(16),child:Text(local('No design options saved','ډیزاین نه دی ټاکل شوی','طرح انتخاب نشده است')))),
  if(design.notes.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Tr('Instructions'),const SizedBox(height:8),Text(design.notes)]))),
- if(o['simple']!=true)const Tr('Multiple production jobs: this pilot shows a summary only.')else ProductionProgress(status:val(o,'status')),
+ if(o['simple']!=true)const Tr('Multiple production jobs: this pilot shows a summary only.')else if(widget.next!=null)ProductionProgress(status:val(o,'status')),
  if(approving)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
  Text(local('Quality inspection','د کیفیت کتنه','بررسی کیفیت'),style:Theme.of(context).textTheme.titleLarge),
  Text('${checked.length}/${inspection.length}'),
@@ -613,7 +643,15 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  if(!owner||c['archived']==true)return;
  try{
  final m=await measurements(c);if(!mounted)return;
- final route=MaterialPageRoute<Map<String,dynamic>>(builder:(_)=>OrderEditor(customer:val(c,'name'),currency:val(settings,'currency'),measurements:m,employees:employees.where((e)=>e['active']==true).toList()));
+ final route=MaterialPageRoute<Map<String,dynamic>>(builder:(_)=>OrderEditor(customer:val(c,'name'),currency:val(settings,'currency'),measurements:m,onMeasure:(garment,unit,notes,values)async{
+   final editor=MaterialPageRoute<RowData>(builder:(_)=>MeasurementStudio(
+     customer:val(c,'name'),unit:unit,garment:garment,notes:notes,old:values));
+   final result=await Navigator.of(context).push(editor);
+   await editor.completed;
+   if(result==null||!mounted)return null;
+   final id=await api.rpc('v03_save_measurement',params:{'s':shop,'c':c['id'],'g':result['garment'],'u':unit,'v':result['values'],'n':result['notes']});
+   return {...result,'id':id,'unit':unit,'created_at':DateTime.now().toIso8601String()};
+ },defaultUnit:val(settings,'unit'),employees:employees.where((e)=>e['active']==true).toList()));
  final d=await Navigator.of(context).push(route);await route.completed;
  if(d==null||!mounted)return;
  final requestId=const Uuid().v4();
@@ -621,20 +659,29 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  }catch(e){if(mounted)showError(context,e);}
  }
  Future<void> orderDetail(RowData o) async {
- final n=nextStatus(val(o,'status'));
- final simple=o['simple']==true;
- final allowed=simple&&n!=null&&n!='Assigned'&&(!worker||['Cutting','Stitching','Trouser stitching','Finishing','Quality check'].contains(n))&&(!['Ready','Delivered'].contains(n)||owner);
- final controls=<String,String>{
- if(!worker&&simple&&active(o)&&o['status']!='Ready'&&o['status']!='Quality check')'assign':'Assign',
- if(owner&&remaining(o)>0&&o['status']!='Cancelled')'pay':'Payment',
- if(!worker&&o['status']=='Ready'&&o['contacted_at']==null)'contact':'Record contact',
- if(owner&&simple&&o['status']=='Quality check')'return':'Return work',
- if(allowed)'next':n=='Ready'?'Approve quality':'Move to',
- };
- final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(order:o,actions:controls,next:n,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
+ final controls=shopActions(o,worker:worker,owner:owner,canAssign:employees.any((e)=>e['active']==true),unpaid:owner&&remaining(o)>0);
+ final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(order:o,actions:controls,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
  final choice=await Navigator.of(context).push(route);await route.completed;
  if(choice==null||!mounted)return;
- if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final amount=parseOrderAmount(d['amount']??'');if(amount==null||amount<=0||amount>remaining(o)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter valid non-negative amounts.')));return;}final id=const Uuid().v4();await action(()async{await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':amount,'m':d['method'],'request_id':id});});}}else{await action(()async{if(choice=='contact'){await api.rpc('v03_contact',params:{'s':shop,'o':o['id']});}else{await api.rpc('v03_advance',params:{'s':shop,'o':o['id'],'n':choice=='return'?'Finishing':n});}});}}
+ if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final amount=parseOrderAmount(d['amount']??'');if(amount==null||amount<=0||amount>remaining(o)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter valid non-negative amounts.')));return;}final id=const Uuid().v4();await action(()async{await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':amount,'m':d['method'],'request_id':id});});}}else if(choice=='complete'){
+   await action(()async{await api.rpc('simple_complete',params:{'s':shop,'o':o['id']});});
+ }else if(choice=='contact'){
+   final phone=find(customers,o['customer_id'])?['phone']?.toString().trim()??'';
+   final contacted=await stableDialog<bool>(context,(ctx)=>AlertDialog(
+     title:const Tr('Contact customer'),
+     content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+       Text(customerName(o)),
+       if(phone.isEmpty)const Tr('No phone recorded') else SelectableText(phone,textDirection:TextDirection.ltr,style:Theme.of(ctx).textTheme.titleLarge),
+       const SizedBox(height:12),const Tr('Confirm contact manually'),
+     ]),
+     actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Tr('Cancel')),
+       FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Tr('Customer notified'))],
+   ));
+   if(contacted==true&&mounted)await action(()async{await api.rpc('v03_contact',params:{'s':shop,'o':o['id']});});
+ }else if(choice=='deliver'){
+   await action(()async{await api.rpc('v03_advance',params:{'s':shop,'o':o['id'],'n':'Delivered'});});
+ }
+ }
 
  String orderFilter='All';
  void goTo(int index) {
@@ -672,7 +719,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  Widget statusPill(String status) {
    final c=Theme.of(context).colorScheme;
    final Color bg; final Color fg;
-   if(status=='Ready'||status=='Delivered'){bg=c.primaryContainer;fg=c.onPrimaryContainer;}
+   if(status=='Completed'||status=='Awaiting collection'||status=='Delivered'){bg=c.primaryContainer;fg=c.onPrimaryContainer;}
    else if(status=='Cancelled'||status=='Overdue'){bg=c.errorContainer;fg=c.onErrorContainer;}
    else if(status=='Quality check'||status=='On hold'){bg=c.tertiaryContainer;fg=c.onTertiaryContainer;}
    else{bg=c.secondaryContainer;fg=c.onSecondaryContainer;}
@@ -697,7 +744,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
        ]),
        const SizedBox(height:12),
        Wrap(spacing:8,runSpacing:8,crossAxisAlignment:WrapCrossAlignment.center,children:[
-         statusPill(val(o,'status')),if(overdue(o))statusPill('Overdue'),
+         statusPill(shopStatus(o)),if(overdue(o))statusPill('Overdue'),
          Text(val(o,'due_date').isEmpty?tr(context,'No due date'):'${tr(context,'Due')} ${o['due_date']}',style:TextStyle(color:c.onSurfaceVariant,fontSize:12)),
        ]),
        if(owner)...[const Divider(height:22),Row(children:[
@@ -723,10 +770,10 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
    final count=constraints.maxWidth>=660?4:2;
    final width=(constraints.maxWidth-10*(count-1))/count;
    return Wrap(spacing:10,runSpacing:2,children:[
-     SizedBox(width:width,child:metric('Active','${orders.where(active).length}',icon:Icons.inventory_2_outlined)),
-     SizedBox(width:width,child:metric('In progress','${orders.where((o)=>['Assigned','Cutting','Stitching','Trouser stitching','Finishing','Quality check'].contains(o['status'])).length}',icon:Icons.timelapse)),
-     SizedBox(width:width,child:metric('Ready','${orders.where((o)=>o['status']=='Ready').length}',icon:Icons.task_alt)),
-     SizedBox(width:width,child:metric('Overdue','${orders.where(overdue).length}',icon:Icons.event_busy_outlined,warning:true)),
+     SizedBox(width:width,child:metric('New orders','${orders.where((o)=>shopStatus(o)=='New').length}',icon:Icons.inventory_2_outlined)),
+     SizedBox(width:width,child:metric('In progress','${orders.where((o)=>shopStatus(o)=='In progress').length}',icon:Icons.timelapse)),
+     SizedBox(width:width,child:metric('Completed','${orders.where((o)=>shopStatus(o)=='Completed').length}',icon:Icons.task_alt)),
+     SizedBox(width:width,child:metric('Awaiting collection','${orders.where((o)=>shopStatus(o)=='Awaiting collection').length}',icon:Icons.shopping_bag_outlined)),
    ]);
  });
 
@@ -764,7 +811,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
    if(worker||tab==1){
      final list=orders.where((o){
        final matches=normalizeOrderNumber('#${o['number']} ${o['garment']} ${tr(context,val(o,'garment'))} ${worker?'':customerName(o)}').toLowerCase().contains(normalizeOrderNumber(search).toLowerCase());
-       final filter=orderFilter=='All'||(orderFilter=='Active'&&active(o))||(orderFilter=='Overdue'&&overdue(o))||val(o,'status')==orderFilter;
+       final filter=orderFilter=='All'||(orderFilter=='Active'&&active(o))||(orderFilter=='Overdue'&&overdue(o))||shopStatus(o)==orderFilter;
        return matches&&filter;
      }).toList();
      return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -772,7 +819,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
        searchBox('Search orders'),
        const SizedBox(height:12),
        SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-         for(final filter in ['All','Active','Ready','Overdue','Delivered'])
+         for(final filter in ['All',if(!worker)'New','In progress','Completed',if(!worker)'Awaiting collection','Overdue','Delivered'])
            Padding(padding:const EdgeInsetsDirectional.only(end:8),child:ChoiceChip(label:Tr(filter),
              selected:orderFilter==filter,onSelected:(_)=>setState(()=>orderFilter=filter))),
        ])),
@@ -801,7 +848,7 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
        if(owner)financeCard(),
        section('Production overview'),metrics(),section('Orders by status'),
        Card(child:Column(children:[
-         for(final s in [...stages,'Cancelled','On hold'])ListTile(title:Tr(s),trailing:Text('${orders.where((o)=>o['status']==s).length}',style:Theme.of(context).textTheme.titleMedium)),
+         for(final s in ['New','In progress','Completed','Awaiting collection','Delivered','Cancelled','On hold'])ListTile(title:Tr(s),trailing:Text('${orders.where((o)=>shopStatus(o)==s).length}',style:Theme.of(context).textTheme.titleMedium)),
        ])),
      ]);
    }
