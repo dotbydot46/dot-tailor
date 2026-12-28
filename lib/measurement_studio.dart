@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
 import 'garment_preferences.dart';
+import 'localisation.dart';
 
 const tailorFields = [["qad","Shirt length","قد / اوږدوالی","قد"],["astin","Sleeve length","لستوڼی","آستین"],["shana","Shoulder width","اوږه","شانه"],["yakhan","Collar circumference","غاړه","یخن"],["sina","Chest","سینه","سینه"],["kamar","Waist width","ملا","کمر"],["baghal","Armhole depth","تخرګ","بغل"],["bazu","Upper arm circumference","مټ","بازو"],["mori_astin","Cuff opening","د لستوڼي خوله","موری آستین"],["daman","Bottom hem","لمن","دامن"],["patti","Placket length","پټۍ","پټی"],["chak","Side slit","چاک","چاک"],["partoog_qad","Trouser length","د پرتوګ قد","قد تنبان"],["pacha","Ankle flat width","پاېڅه","پاچه"],["asan","Rise","فاق / منځ","آسن"],["ran","Thigh width","ورون","ران"],["kamar_tunban","Waistband circumference","د پرتوګ ملا","کمر تنبان"]];
+const measurementHelpLabels = <List<String>>[["د اوږې له پاسه تر لمنې","از بالای شانه تا پایین دامن"],["د اوږې له هډوکي تر مړوند","از استخوان شانه تا مچ"],["د شا له یوې اوږې تر بلې","از یک شانه تا شانه دیگر از پشت"],["د غاړې چاپېره اندازه","اندازه دور گردن"],["د سینې چاپېره یا هوار پلنوالی؛ طریقه ثبت کړئ","دور سینه یا عرض تخت؛ روش را ثبت کنید"],["د ملا پلنوالی","عرض کمر"],["د تخرګ ژوروالی","عمق حلقه آستین"],["د مټ چاپېره اندازه","اندازه دور بازو"],["د لستوڼي د خولې پلنوالی","عرض دهانه آستین"],["د کمیس د لمنې پلنوالی","عرض پایین پیراهن"],["د مخکینۍ پټۍ اوږدوالی","طول پټی جلوی پیراهن"],["له لمنې پورته د چاک لوړوالی","ارتفاع چاک از دامن به بالا"],["له ملا تر پاېڅې","از کمر تا پاچه"],["د پاېڅې هوار پلنوالی","عرض تخت پاچه"],["له ملا تر منځ پورې ژوروالی","عمق فاق از کمر تا نشیمن"],["د ورون پلنوالی","عرض ران"],["د پرتوګ د ملا چاپېره اندازه","اندازه دور کمر تنبان"]];
+String measurementHelp(String lang,int index)=>lang=='en'?tailorFields[index][1]:measurementHelpLabels[index][lang=='ps'?0:1];
+String measurementLabel(String lang,String key){
+ for(final f in tailorFields){if(f[0]==key)return f[lang=='ps'?2:lang=='fa'?3:1];}
+ return key;
+}
 const guides = <List<double>>[
 [150,40,150,260],[205,45,260,130],[100,42,200,42],[133,32,167,32],[100,92,200,92],[99,143,201,143],[102,44,102,96],[211,82,237,65],[235,147,263,130],[88,264,212,264],[150,49,150,112],[210,204,210,264],[75,38,94,264],[94,264,133,264],[150,38,150,139],[82,151,146,151],[75,38,225,38]];
 class MeasurementStudio extends StatefulWidget {
@@ -15,26 +22,25 @@ class _StudioState extends State<MeasurementStudio> {
  late final TextEditingController notes,garment;
  final form=GlobalKey<FormState>();
  late final Map<String,String> preferences;
- String lang='ps'; int selected=0; bool trousers=false;
+ String get lang=>LanguageScope.of(context); int selected=0; bool trousers=false;
  String label(List<String> f)=>f[lang=='ps'?2:lang=='fa'?3:1];
  @override void initState(){super.initState();inputs={for(final f in tailorFields) f[0]:TextEditingController(text:widget.old[f[0]]?.toString()??''),for(final e in widget.old.entries) if(!tailorFields.any((f)=>f[0]==e.key)) e.key.toString():TextEditingController(text:e.value.toString())};final saved=StyleNote.decode(widget.notes);preferences=Map.of(saved.preferences);notes=TextEditingController(text:saved.notes);garment=TextEditingController(text:widget.garment);}
  @override void dispose(){for(final c in inputs.values){c.dispose();}notes.dispose();garment.dispose();super.dispose();}
- String? validate(String? v){if(v==null||v.trim().isEmpty)return null;final n=num.tryParse(v.trim());return n==null||!n.isFinite||n<=0?'Use a positive number':null;}
+ String? validate(String? v){if(v==null||v.trim().isEmpty)return null;final n=num.tryParse(v.trim());return n==null||!n.isFinite||n<=0?tr(context,'Use a positive number'):null;}
  void save(){if(!form.currentState!.validate())return;final values=<String,num>{};for(final e in inputs.entries){final v=e.value.text.trim();if(v.isEmpty)continue;if(validate(v)!=null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Check measurements in both garment tabs')));return;}values[e.key]=num.parse(v);}if(values.isEmpty||garment.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Enter garment and at least one measurement')));return;}FocusScope.of(context).unfocus();Navigator.pop(context,{'values':values,'garment':garment.text.trim(),'notes':StyleNote(notes.text,preferences).encode()});}
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Measurement studio')),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:save,child:const Text('Save new measurement version')))),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(16),children:[
+ @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Tr('Measurement studio'),actions:const [LanguageMenu()]),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:save,child:const Tr('Save new measurement version')))),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
- DropdownButton<String>(value:lang,items:const [DropdownMenuItem(value:'ps',child:Text('پښتو')),DropdownMenuItem(value:'fa',child:Text('دری')),DropdownMenuItem(value:'en',child:Text('English'))],onChanged:(v)=>setState(()=>lang=v!)),
- TextField(controller:garment,decoration:const InputDecoration(labelText:'Garment')),
+ TextField(controller:garment,decoration:InputDecoration(labelText:tr(context,'Garment'))),
  StylePreferences(lang:lang,values:preferences,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  const SizedBox(height:12),
  SegmentedButton<bool>(segments:[ButtonSegment(value:false,label:Text(lang=='ps'?'کمیس':lang=='fa'?'پیراهن':'Kameez')),ButtonSegment(value:true,label:Text(lang=='ps'?'پرتوګ':lang=='fa'?'تنبان':'Partoog'))],selected:{trousers},onSelectionChanged:(v)=>setState((){trousers=v.first;selected=trousers?12:0;})),
  const SizedBox(height:12),
  Card(child:Column(children:[SizedBox(height:230,width:double.infinity,child:CustomPaint(painter:GarmentPainter(trousers,selected))),Text(label(tailorFields[selected]),style:Theme.of(context).textTheme.titleMedium),const SizedBox(height:12)])),
- Text('Unit: ${widget.unit} · Keep the same measurement method for repeat orders.'),
- for(final i in List.generate(trousers?5:12,(i)=>i+(trousers?12:0))) Padding(padding:const EdgeInsets.only(top:10),child:TextFormField(key:ValueKey(tailorFields[i][0]),controller:inputs[tailorFields[i][0]],keyboardType:const TextInputType.numberWithOptions(decimal:true),textDirection:TextDirection.ltr,onTap:()=>setState(()=>selected=i),validator:validate,decoration:InputDecoration(labelText:label(tailorFields[i]),helperText:tailorFields[i][1],suffixText:widget.unit))),
- if(inputs.keys.any((k)=>!tailorFields.any((f)=>f[0]==k))) ...[const SizedBox(height:16),const Text('Previous / custom measurements (preserved)'),for(final e in inputs.entries.where((e)=>!tailorFields.any((f)=>f[0]==e.key))) Padding(padding:const EdgeInsets.only(top:10),child:TextFormField(controller:e.value,validator:validate,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:e.key,suffixText:widget.unit)))],
- const SizedBox(height:16),TextField(controller:notes,maxLines:3,decoration:const InputDecoration(labelText:'Notes / measurement method')),
- const SizedBox(height:16),const Text('Diagram is schematic. Confirm flat width versus circumference with your tailor before cutting fabric.')
+ Text('${tr(context,'Unit')}: ${tr(context,widget.unit)} · ${tr(context,'Keep the same measurement method for repeat orders.')}'),
+ for(final i in List.generate(trousers?5:12,(i)=>i+(trousers?12:0))) Padding(padding:const EdgeInsets.only(top:10),child:TextFormField(key:ValueKey(tailorFields[i][0]),controller:inputs[tailorFields[i][0]],keyboardType:const TextInputType.numberWithOptions(decimal:true),textDirection:TextDirection.ltr,onTap:()=>setState(()=>selected=i),validator:validate,decoration:InputDecoration(labelText:label(tailorFields[i]),helperText:measurementHelp(lang,i),suffixText:tr(context,widget.unit)))),
+ if(inputs.keys.any((k)=>!tailorFields.any((f)=>f[0]==k))) ...[const SizedBox(height:16),const Tr('Previous / custom measurements (preserved)'),for(final e in inputs.entries.where((e)=>!tailorFields.any((f)=>f[0]==e.key))) Padding(padding:const EdgeInsets.only(top:10),child:TextFormField(controller:e.value,validator:validate,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:measurementLabel(lang,e.key),suffixText:tr(context,widget.unit))))],
+ const SizedBox(height:16),TextField(controller:notes,maxLines:3,decoration:InputDecoration(labelText:tr(context,'Notes / measurement method'))),
+ const SizedBox(height:16),const Tr('Diagram is schematic. Confirm flat width versus circumference with your tailor before cutting fabric.')
  ])));
 }
 class GarmentPainter extends CustomPainter {
