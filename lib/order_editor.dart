@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show mapEquals;
+import 'draft_guard.dart';
 import 'package:flutter/material.dart';
 import 'localisation.dart';
 import 'garment_preferences.dart';
@@ -74,7 +76,23 @@ class _OrderEditorState extends State<OrderEditor>{
  OrderRow? get chosen=>versions.where((r)=>r['id']==measurement).firstOrNull;
  @override void didChangeDependencies(){
  super.didChangeDependencies();
- if(!initialised){initialised=true;if(versions.isNotEmpty){selectMeasurement(orderValue(versions.first,'id'));step=1;}}
+ if(!initialised){initialised=true;if(versions.isNotEmpty){selectMeasurement(orderValue(versions.first,'id'));step=1;}original=draft;}
+ }
+ late final Map<String,Object?> original;
+ Map<String,Object?> get draft=>{
+   'measurement':measurement,'employee':employee,'due':due,'fabric':fabric,
+   'notes':notes.text,'garment':garment.text,'quantity':quantity.text,
+   'total':total.text,'advance':advance.text,
+   for(final e in preferences.entries) 'style-${e.key}':e.value,
+ };
+ void back(){
+   if(closing||measuring)return;
+   if(step>0){
+     FocusScope.of(context).unfocus();
+     setState(()=>step--);
+   }else{
+     leaveDraft(context,changed:!mapEquals(original,draft));
+   }
  }
  void selectMeasurement(String? id){
  measurement=id;
@@ -142,7 +160,7 @@ class _OrderEditorState extends State<OrderEditor>{
  final lang=LanguageScope.of(context);
  final record=chosen;
  final selectedEmployee=widget.employees.where((e)=>e['id']==employee).firstOrNull;
- return PopScope(canPop:!closing&&!measuring,child:AbsorbPointer(absorbing:closing||measuring,child:Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:const EdgeInsets.all(16),children:[
+ return PopScope(canPop:false,onPopInvokedWithResult:(popped,_){if(!popped)back();},child:AbsorbPointer(absorbing:closing||measuring,child:Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:const EdgeInsets.all(16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
  const SizedBox(height:12),
  Row(children:[for(int i=0;i<3;i++)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:LinearProgressIndicator(value:i<=step?1:0,minHeight:6)))]),
@@ -201,7 +219,7 @@ class _OrderEditorState extends State<OrderEditor>{
 
  ],
  ])),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
- if(step>0)...[Expanded(child:OutlinedButton(onPressed:()=>setState(()=>step--),child:const Tr('Back'))),const SizedBox(width:12)],
+ if(step>0)...[Expanded(child:OutlinedButton(onPressed:back,child:const Tr('Back'))),const SizedBox(width:12)],
  Expanded(child:FilledButton(onPressed:closing||measuring?null:proceed,child:closing?const SizedBox.square(dimension:20,child:CircularProgressIndicator(strokeWidth:2)):Tr(step==2?'Create order':'Next')))
  ]))))));
  }

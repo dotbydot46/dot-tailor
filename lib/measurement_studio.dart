@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show mapEquals;
+import 'draft_guard.dart';
 import 'package:flutter/material.dart';
 import 'garment_preferences.dart';
 import 'localisation.dart';
@@ -186,6 +188,21 @@ class _StudioState extends State<MeasurementStudio> {
     preferences = Map.of(saved.preferences);
     notes = TextEditingController(text: saved.notes);
     garment = TextEditingController(text: widget.garment);
+    original = draft;
+  }
+
+  late final Map<String, String> original;
+  Map<String, String> get draft => {
+        'notes': notes.text,
+        'garment': garment.text,
+        for (final e in inputs.entries) 'measurement-${e.key}': e.value.text,
+        for (final e in preferences.entries) 'style-${e.key}': e.value,
+      };
+
+  void handleBack(bool popped, Object? result) {
+    if (!popped && !saving) {
+      leaveDraft(context, changed: !mapEquals(original, draft));
+    }
   }
 
   @override
@@ -362,7 +379,8 @@ class _StudioState extends State<MeasurementStudio> {
             (i) => parseMeasurement(inputs[tailorFields[i][0]]!.text) != null)
         .length;
     return PopScope(
-        canPop: !saving,
+        canPop: false,
+        onPopInvokedWithResult: handleBack,
         child: AbsorbPointer(
             absorbing: saving,
             child: Scaffold(
