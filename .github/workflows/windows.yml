@@ -2,7 +2,7 @@ name: Windows pilot
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/windows-pilot]
+    branches: [main, feature/windows-pilot, feature/desktop-saas-refresh]
     paths: ['lib/**', 'scripts/windows.ps1', 'installer/**', '.github/workflows/windows.yml', 'pubspec.*']
 permissions:
   contents: read
