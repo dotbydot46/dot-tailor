@@ -681,13 +681,14 @@ class _WorkspaceState extends State<Workspace>{
      final records=await measurements(c);
      if(!mounted)return;
      final route=MaterialPageRoute<String>(builder:(_)=>CustomerRecords(
-       customer:c,records:records,
+       customer:c,records:records,canOrder:owner&&c["archived"]!=true,
        orders:orders.where((o)=>o['customer_id']==c['id']).toList(),
      ));
      final choice=await Navigator.of(context).push(route);
      await route.completed;
      if(!mounted)return;
      if(choice=='edit')await customerForm(c);
+     if(choice=='order'&&owner)await startCustomerOrder(c);
      if(choice=='measure')await addMeasure(c,records);
    } catch(e){if(mounted)showError(context,e);}
  }
