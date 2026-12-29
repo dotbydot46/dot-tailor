@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Save measurements':['اندازې ثبت کړئ','ثبت اندازه‌ها'],
+ 'Order save failed':['فرمایش ثبت نه شو. بیا هڅه وکړئ.','سفارش ثبت نشد. دوباره تلاش کنید.'],
  'Today':['نن','امروز'],
  'Tomorrow':['سبا','فردا'],
  'In 7 days':['۷ ورځې وروسته','۷ روز بعد'],

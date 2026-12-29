@@ -36,7 +36,8 @@ class OrderEditor extends StatefulWidget{
  final List<OrderRow> measurements,employees;
  final String defaultUnit;
  final Future<OrderRow?> Function(String,String,String,Map)? onMeasure;
- const OrderEditor({super.key,this.defaultUnit='in',this.onMeasure,required this.customer,required this.currency,required this.measurements,required this.employees});
+ final Future<void> Function(OrderRow)? onSave;
+ const OrderEditor({super.key,this.onSave,this.defaultUnit='in',this.onMeasure,required this.customer,required this.currency,required this.measurements,required this.employees});
  @override State<OrderEditor> createState()=>_OrderEditorState();
 }
 class _OrderEditorState extends State<OrderEditor>{
@@ -69,7 +70,7 @@ class _OrderEditorState extends State<OrderEditor>{
  String fabric='Customer';
  final preferences=<String,String>{};
  int step=0;
- bool closing=false,initialised=false;
+ bool closing=false,initialised=false,editingDesign=false;
  OrderRow? get chosen=>versions.where((r)=>r['id']==measurement).firstOrNull;
  @override void didChangeDependencies(){
  super.didChangeDependencies();
@@ -119,14 +120,18 @@ class _OrderEditorState extends State<OrderEditor>{
          onSelected:(_)=>setState(()=>due=DateTime(now.year,now.month,now.day+option.key))),
    ]);
  }
- void proceed(){
+ Future<void> proceed()async{
  if(closing||measuring)return;
  if(step==0&&garment.text.trim().isEmpty){message('Required');return;}
  if(step==1&&problem!=null){message(problem!);return;}
  if(step<2){FocusScope.of(context).unfocus();setState(()=>step++);return;}
  if(problem!=null||garment.text.trim().isEmpty){message(problem??'Required');return;}
- closing=true;
- Navigator.pop(context,<String,dynamic>{'g':garment.text.trim(),'q':parseOrderQuantity(quantity.text)!,'d':orderDate(due),'p':parseOrderAmount(total.text)!,'a':parseOrderAmount(advance.text)!,'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee});
+ setState(()=>closing=true);
+ final payload=<String,dynamic>{'g':garment.text.trim(),'q':parseOrderQuantity(quantity.text)!,'d':orderDate(due),'p':parseOrderAmount(total.text)!,'a':parseOrderAmount(advance.text)!,'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee};
+ try{
+   await widget.onSave?.call(payload);
+   if(mounted)Navigator.pop(context,payload);
+ }catch(_){if(mounted){setState(()=>closing=false);message('Order save failed');}}
  }
  void message(String key)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Tr(key)));
  Widget field(TextEditingController c,String label,{bool number=false,int lines=1,bool readOnly=false})=>Padding(padding:const EdgeInsets.only(bottom:12),child:TextFormField(controller:c,readOnly:readOnly,maxLines:lines,keyboardType:number?const TextInputType.numberWithOptions(decimal:true):TextInputType.text,textDirection:number?TextDirection.ltr:null,decoration:InputDecoration(labelText:tr(context,label)),onChanged:(_)=>setState((){})));
@@ -137,7 +142,7 @@ class _OrderEditorState extends State<OrderEditor>{
  final lang=LanguageScope.of(context);
  final record=chosen;
  final selectedEmployee=widget.employees.where((e)=>e['id']==employee).firstOrNull;
- return Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:const EdgeInsets.all(16),children:[
+ return PopScope(canPop:!closing&&!measuring,child:AbsorbPointer(absorbing:closing||measuring,child:Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:const EdgeInsets.all(16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
  const SizedBox(height:12),
  Row(children:[for(int i=0;i<3;i++)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:LinearProgressIndicator(value:i<=step?1:0,minHeight:6)))]),
@@ -151,7 +156,7 @@ class _OrderEditorState extends State<OrderEditor>{
  const SizedBox(height:12),
  if(record!=null)Card(child:ExpansionTile(shape:const RoundedRectangleBorder(),collapsedShape:const RoundedRectangleBorder(),title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
  Padding(padding:const EdgeInsets.only(bottom:12),child:InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text))),
- StylePreferences(lang:lang,values:preferences,initiallyExpanded:record==null&&widget.onMeasure==null,onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
+ StylePreferences(lang:lang,values:preferences,initiallyExpanded:editingDesign||(record==null&&widget.onMeasure==null),onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  field(notes,'Instructions',lines:4),
  DropdownButtonFormField<String>(initialValue:fabric,decoration:InputDecoration(labelText:tr(context,'Fabric provider')),items:[for(final f in ['Customer','Shop'])DropdownMenuItem(value:f,child:Tr(f))],onChanged:(v)=>setState(()=>fabric=v!)),
  ]else if(step==1)...[
@@ -185,7 +190,7 @@ class _OrderEditorState extends State<OrderEditor>{
  if(record!=null)Wrap(spacing:8,runSpacing:8,children:[for(final e in (record['values'] as Map? ?? {}).entries)Chip(label:Text('${measurementLabel(lang,e.key.toString())}: ${e.value}'))]),
  if(record!=null)Text('${tr(context,orderValue(record,'unit'))} · ${recordStamp(record)}'),
  ]),
- if(preferences.isNotEmpty)StylePreferences(lang:lang,values:preferences,readOnly:true),
+ if(preferences.isNotEmpty)StylePreferences(lang:lang,values:preferences,readOnly:true,onEdit:()=>setState((){editingDesign=true;step=0;})),
  if(notes.text.trim().isNotEmpty)section(Icons.notes,'Instructions',[Text(notes.text)]),
  Card(color:const Color(0xff172d3c),child:Padding(padding:const EdgeInsets.all(20),child:DefaultTextStyle.merge(style:const TextStyle(color:Colors.white),child:Column(children:[
  pair('Total price',money(parseOrderAmount(total.text)??0)),
@@ -197,8 +202,8 @@ class _OrderEditorState extends State<OrderEditor>{
  ],
  ])),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
  if(step>0)...[Expanded(child:OutlinedButton(onPressed:()=>setState(()=>step--),child:const Tr('Back'))),const SizedBox(width:12)],
- Expanded(child:FilledButton(onPressed:proceed,child:Tr(step==2?'Create order':'Next')))
- ]))));
+ Expanded(child:FilledButton(onPressed:closing||measuring?null:proceed,child:closing?const SizedBox.square(dimension:20,child:CircularProgressIndicator(strokeWidth:2)):Tr(step==2?'Create order':'Next')))
+ ]))))));
  }
 }
 

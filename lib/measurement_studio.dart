@@ -33,7 +33,8 @@ const guides = <List<double>>[
 class MeasurementStudio extends StatefulWidget {
  final String customer, unit, garment, notes;
  final Map old;
- const MeasurementStudio({super.key,required this.customer,required this.unit,required this.garment,required this.notes,required this.old});
+ final Future<Map<String,dynamic>> Function(Map<String,dynamic>)? onSave;
+ const MeasurementStudio({super.key,this.onSave,required this.customer,required this.unit,required this.garment,required this.notes,required this.old});
  @override State<MeasurementStudio> createState()=>_StudioState();
 }
 class _StudioState extends State<MeasurementStudio> {
@@ -46,7 +47,18 @@ class _StudioState extends State<MeasurementStudio> {
  @override void initState(){super.initState();inputs={for(final f in tailorFields) f[0]:TextEditingController(text:widget.old[f[0]]?.toString()??''),for(final e in widget.old.entries) if(!tailorFields.any((f)=>f[0]==e.key)) e.key.toString():TextEditingController(text:e.value.toString())};final saved=StyleNote.decode(widget.notes);preferences=Map.of(saved.preferences);notes=TextEditingController(text:saved.notes);garment=TextEditingController(text:widget.garment);}
  @override void dispose(){for(final c in inputs.values){c.dispose();}notes.dispose();garment.dispose();super.dispose();}
  String? validate(String? v){if(v==null||v.trim().isEmpty)return null;return parseMeasurement(v)==null?tr(context,'Use a positive number'):null;}
- void save(){if(saving||!(ModalRoute.of(context)?.isCurrent??false))return;if(!form.currentState!.validate())return;final values=<String,num>{};for(final e in inputs.entries){final v=e.value.text.trim();if(v.isEmpty)continue;if(validate(v)!=null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Check all measurements before saving.')));return;}values[e.key]=parseMeasurement(v)!;}if(values.isEmpty||garment.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter garment and at least one measurement')));return;}saving=true;FocusScope.of(context).unfocus();Navigator.pop(context,{'values':values,'garment':garment.text.trim(),'notes':StyleNote(notes.text,preferences).encode()});}
+ Future<void> save()async{if(saving||!(ModalRoute.of(context)?.isCurrent??false))return;if(!form.currentState!.validate())return;final values=<String,num>{};for(final e in inputs.entries){final v=e.value.text.trim();if(v.isEmpty)continue;if(validate(v)!=null){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Check all measurements before saving.')));return;}values[e.key]=parseMeasurement(v)!;}if(values.isEmpty||garment.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter garment and at least one measurement')));return;}setState(()=>saving=true);
+ FocusScope.of(context).unfocus();
+ final data=<String,dynamic>{'values':values,'garment':garment.text.trim(),'notes':StyleNote(notes.text,preferences).encode()};
+ try{
+   final saved=widget.onSave==null?data:await widget.onSave!(data);
+   if(mounted)Navigator.pop(context,saved);
+ }catch(_){
+   if(!mounted)return;
+   setState(()=>saving=false);
+   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Measurement save failed')));
+ }
+ }
  Widget measurementInput(int i,{bool quick=false})=>Padding(padding:const EdgeInsets.only(top:10),child:TextFormField(
  key:ValueKey(tailorFields[i][0]),controller:inputs[tailorFields[i][0]],keyboardType:TextInputType.text,textDirection:TextDirection.ltr,
  onTap:()=>setState((){selected=i;trousers=i>=12;}),validator:validate,
@@ -60,7 +72,7 @@ class _StudioState extends State<MeasurementStudio> {
  for(final i in quickMeasurements)SizedBox(width:width,child:measurementInput(i,quick:true)),
  ]);
  });
- @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Tr('Measurement studio'),actions:const [LanguageMenu()]),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:save,child:const Tr('Save new measurement version')))),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(16),children:[
+ @override Widget build(BuildContext context)=>PopScope(canPop:!saving,child:AbsorbPointer(absorbing:saving,child:Scaffold(appBar:AppBar(title:const Tr('Measurement studio'),actions:const [LanguageMenu()]),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:saving?null:save,child:saving?const SizedBox.square(dimension:20,child:CircularProgressIndicator(strokeWidth:2)):Tr(widget.old.isEmpty?'Save measurements':'Save new measurement version')))),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
  if(garment.text=='Perahan Tunban') InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text)) else TextField(controller:garment,decoration:InputDecoration(labelText:tr(context,'Garment'))),
  const SizedBox(height:12),
@@ -77,7 +89,7 @@ class _StudioState extends State<MeasurementStudio> {
  if(inputs.keys.any((k)=>!tailorFields.any((f)=>f[0]==k))) ...[const SizedBox(height:16),const Tr('Previous / custom measurements (preserved)'),for(final e in inputs.entries.where((e)=>!tailorFields.any((f)=>f[0]==e.key))) Padding(padding:const EdgeInsets.only(top:10),child:TextFormField(controller:e.value,validator:validate,keyboardType:TextInputType.text,textDirection:TextDirection.ltr,decoration:InputDecoration(labelText:measurementLabel(lang,e.key),suffixText:tr(context,widget.unit))))],
  const SizedBox(height:16),TextField(controller:notes,maxLines:3,decoration:InputDecoration(labelText:tr(context,'Notes / measurement method'))),
  const SizedBox(height:16),const Tr('Diagram is schematic. Confirm flat width versus circumference with your tailor before cutting fabric.')
- ])));
+ ])))));
 }
 class GarmentPainter extends CustomPainter {
  final bool trousers;final int selected;
