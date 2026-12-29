@@ -114,7 +114,28 @@ extension _Desktop on _WorkspaceState {
 
   Widget desktopBody() {
     final lang = LanguageScope.of(context);
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final canvas = dark ? const Color(0xff101a23) : const Color(0xfff5f7fa);
+    final surface = dark ? const Color(0xff17232e) : Colors.white;
+    final border = dark ? const Color(0xff2c3c49) : const Color(0xffe0e6eb);
+    final muted = colors.onSurfaceVariant;
+    Color accent(String status) => switch (status) {
+      'New' => dark ? const Color(0xff94baf5) : const Color(0xff315da7),
+      'Awaiting worker' => dark ? const Color(0xffefc27d) : const Color(0xff94600c),
+      'Worker overdue' || 'Cancelled' => colors.error,
+      'Completed' || 'Awaiting collection' || 'Delivered' =>
+        dark ? const Color(0xff79dfae) : const Color(0xff15734c),
+      _ => colors.primary,
+    };
+    final actionStyle = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 42)),
+      padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+      shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(9))),
+    );
     final today = dateNow();
     final home = tab == 0;
     final staffed = employees.any((e) => e['active'] == true) ||
@@ -149,7 +170,7 @@ extension _Desktop on _WorkspaceState {
     void select(String status) => filterDesk(status);
     Widget board() => ListView(
             key: ValueKey(tab),
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.all(24),
             children: [
               Wrap(
                   alignment: WrapAlignment.spaceBetween,
@@ -165,16 +186,23 @@ extension _Desktop on _WorkspaceState {
                                   .textTheme
                                   .headlineMedium
                                   ?.copyWith(fontWeight: FontWeight.bold)),
-                          Text(today,
-                              style: TextStyle(color: colors.onSurfaceVariant))
+                          const SizedBox(height: 5),
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.calendar_today_outlined, size: 14, color: muted),
+                            const SizedBox(width: 7),
+                            Text(today, textDirection: TextDirection.ltr,
+                                style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+                          ])
                         ]),
                     Wrap(spacing: 8, runSpacing: 8, children: [
                       OutlinedButton.icon(
+                          style: actionStyle,
                           onPressed: () => customerForm(),
                           icon: const Icon(Icons.person_add_alt),
                           label: const Tr('New customer')),
                       if (owner)
                         FilledButton.icon(
+                            style: actionStyle,
                             onPressed: orderForm,
                             icon: const Icon(Icons.add),
                             label: const Tr('New order'))
@@ -183,74 +211,86 @@ extension _Desktop on _WorkspaceState {
               const SizedBox(height: 20),
               if (home) ...[
                 LayoutBuilder(builder: (_, box) {
-                  final n = !staffed && box.maxWidth > 620
+                  final items = [
+                    ('New', Icons.receipt_long_outlined),
+                    if (staffed) ...[
+                      ('Awaiting worker', Icons.person_add_alt),
+                      ('With worker', Icons.checkroom_outlined),
+                      ('Worker overdue', Icons.schedule_outlined),
+                    ] else
+                      ('Awaiting collection', Icons.shopping_bag_outlined),
+                    ('Completed', Icons.phone_in_talk_outlined),
+                  ];
+                  const gap = 12.0;
+                  final n = !staffed && box.maxWidth >= 570
                       ? 3
-                      : box.maxWidth > 940
+                      : box.maxWidth >= 960
                           ? 5
-                          : box.maxWidth > 620
+                          : box.maxWidth >= 570
                               ? 3
-                              : 2;
-                  return Wrap(spacing: 10, runSpacing: 10, children: [
-                    for (final item in [
-                      ('New', Icons.receipt_long_outlined),
-                      if (staffed) ...[
-                        ('Awaiting worker', Icons.person_add_alt),
-                        ('With worker', Icons.checkroom),
-                        ('Worker overdue', Icons.schedule)
-                      ] else
-                        ('Awaiting collection', Icons.shopping_bag_outlined),
-                      ('Completed', Icons.phone_in_talk_outlined)
-                    ])
+                              : box.maxWidth >= 340 ? 2 : 1;
+                  final width = (box.maxWidth - (n - 1) * gap) / n;
+                  return Wrap(spacing: gap, runSpacing: gap, children: [
+                    for (final item in items)
                       SizedBox(
-                          width: (box.maxWidth - (n - 1) * 10) / n,
-                          child: Material(
-                              color: item.$1 == 'Worker overdue'
-                                  ? colors.errorContainer
-                                  : item.$1 == 'New'
-                                      ? dotNavy
-                                      : colors.primaryContainer,
-                              borderRadius: BorderRadius.circular(18),
-                              child: InkWell(
-                                  borderRadius: BorderRadius.circular(18),
-                                  onTap: () => select(item.$1),
-                                  child: Padding(
-                                      padding: const EdgeInsets.all(15),
-                                      child: Builder(builder: (ctx) {
-                                        final ink = item.$1 == 'New'
-                                            ? Colors.white
-                                            : item.$1 == 'Worker overdue'
-                                                ? colors.onErrorContainer
-                                                : colors.onPrimaryContainer;
-                                        final count = list
-                                            .where((o) =>
-                                                item.$1 == 'Worker overdue'
-                                                    ? workerLate(
-                                                        o, jobFor(o), today)
-                                                    : deskStage(o, jobFor(o)) ==
-                                                        item.$1)
-                                            .length;
-                                        return Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
-                                            children: [
-                                              Row(children: [
-                                                Icon(item.$2, color: ink),
-                                                const Spacer(),
-                                                Text('$count',
-                                                    style: TextStyle(
-                                                        fontSize: 26,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: ink))
-                                              ]),
-                                              const SizedBox(height: 10),
-                                              Tr(item.$1,
-                                                  style: TextStyle(
-                                                      color: ink,
-                                                      fontWeight:
-                                                          FontWeight.w600))
-                                            ]);
-                                      })))))
+                        width: width,
+                        child: Builder(builder: (_) {
+                          final count = list.where((o) =>
+                              item.$1 == 'Worker overdue'
+                                  ? workerLate(o, jobFor(o), today)
+                                  : deskStage(o, jobFor(o)) == item.$1).length;
+                          final tone = item.$1 == 'Worker overdue' && count == 0
+                              ? muted : accent(item.$1);
+                          final shape = RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: border),
+                          );
+                          return Material(
+                            color: surface,
+                            shape: shape,
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              mouseCursor: SystemMouseCursors.click,
+                              hoverColor: colors.primary.withAlpha(12),
+                              onTap: () => select(item.$1),
+                              child: Padding(
+                                padding: const EdgeInsets.all(15),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(children: [
+                                      Container(
+                                        width: 36, height: 36,
+                                        decoration: BoxDecoration(
+                                          color: tone.withAlpha(dark ? 30 : 18),
+                                          borderRadius: BorderRadius.circular(9),
+                                        ),
+                                        child: Icon(item.$2, color: tone, size: 20),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(child: Text('$count',
+                                        textAlign: TextAlign.end,
+                                        style: theme.textTheme.headlineMedium?.copyWith(
+                                          height: 1.1,
+                                          color: item.$1 == 'Worker overdue' && count > 0
+                                              ? tone : colors.onSurface,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      )),
+                                    ]),
+                                    const SizedBox(height: 12),
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(minHeight: 44),
+                                      child: Tr(item.$1, style: theme.textTheme.bodyMedium
+                                          ?.copyWith(color: muted, fontWeight: FontWeight.w600)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
                   ]);
                 }),
                 const SizedBox(height: 20),
@@ -291,6 +331,7 @@ extension _Desktop on _WorkspaceState {
                             child: const Tr('View all')),
                       if (home && list.isNotEmpty)
                         OutlinedButton.icon(
+                            style: actionStyle,
                             icon: const Icon(Icons.print_outlined),
                             label: const Tr('Daily work list'),
                             onPressed: () async {
@@ -314,35 +355,62 @@ extension _Desktop on _WorkspaceState {
                     'Try another search or filter.')
               else
                 Card(
+                    margin: EdgeInsets.zero,
+                    elevation: 0,
+                    color: surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: border),
+                    ),
                     clipBehavior: Clip.antiAlias,
                     child: LayoutBuilder(builder: (_, b) {
                       final wide = b.maxWidth >= 720;
                       Widget cell(String s,
                               {int flex = 2,
                               bool bold = false,
-                              bool late = false}) =>
+                              bool late = false,
+                              bool header = false,
+                              bool date = false}) =>
                           Expanded(
                               flex: flex,
                               child: Padding(
                                   padding:
                                       const EdgeInsets.symmetric(horizontal: 6),
                                   child: Text(s,
-                                      style: TextStyle(
-                                          fontWeight: bold
-                                              ? FontWeight.bold
-                                              : FontWeight.normal,
-                                          color: late ? colors.error : null))));
+                                      textDirection: date ? TextDirection.ltr : null,
+                                      textAlign: date ? TextAlign.center : TextAlign.start,
+                                      style: (header ? theme.textTheme.labelLarge : theme.textTheme.bodyMedium)
+                                          ?.copyWith(
+                                          fontWeight: bold ? FontWeight.w600 : FontWeight.normal,
+                                          color: late ? colors.error : header ? muted : colors.onSurface))));
+                      Widget statusCell(String status) {
+                        final tone = accent(status);
+                        return Expanded(flex: 2, child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Align(alignment: AlignmentDirectional.centerStart,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: tone.withAlpha(dark ? 30 : 17),
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                              child: Tr(status, style: theme.textTheme.labelMedium
+                                  ?.copyWith(color: tone, fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                        ));
+                      }
                       return Column(children: [
                         Container(
-                            color: colors.surfaceContainerHighest,
-                            padding: const EdgeInsets.all(14),
+                            color: dark ? const Color(0xff1c2a35) : const Color(0xfff7f9fb),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                             child: Row(children: [
-                              cell(tr(context, 'Order'), flex: 3, bold: true),
-                              cell(tr(context, 'Status'), bold: true),
+                              cell(tr(context, 'Order'), flex: 3, bold: true, header: true),
+                              cell(tr(context, 'Status'), bold: true, header: true),
                               if (wide)
-                                cell(tr(context, 'Employee'), bold: true),
-                              cell(tr(context, 'Worker deadline'), bold: true),
-                              cell(tr(context, 'Collection date'), bold: true),
+                                cell(tr(context, 'Employee'), bold: true, header: true),
+                              cell(tr(context, 'Worker deadline'), bold: true, header: true),
+                              cell(tr(context, 'Collection date'), bold: true, header: true),
                               const SizedBox(width: 25)
                             ])),
                         for (final o in list)
@@ -350,19 +418,20 @@ extension _Desktop on _WorkspaceState {
                             final job = jobFor(o);
                             final late = workerLate(o, job, today);
                             return InkWell(
+                                mouseCursor: SystemMouseCursors.click,
+                                hoverColor: colors.primary.withAlpha(12),
                                 onTap: () => orderDetail(o),
                                 child: Container(
-                                    padding: const EdgeInsets.all(14),
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                                     decoration: BoxDecoration(
                                         border: Border(
-                                            bottom: BorderSide(
-                                                color: colors.outlineVariant))),
+                                            top: BorderSide(color: border))),
                                     child: Row(children: [
                                       cell(
                                           '#${o["number"]}  ${customerName(o)}',
                                           flex: 3,
                                           bold: true),
-                                      cell(tr(context, deskStage(o, job))),
+                                      statusCell(deskStage(o, job)),
                                       if (wide)
                                         cell(o['employee_id'] == null
                                             ? '—'
@@ -373,38 +442,73 @@ extension _Desktop on _WorkspaceState {
                                               ? '—'
                                               : val(job, 'due_date'),
                                           late: late,
+                                          date: true,
                                           bold: late),
                                       cell(val(o, 'due_date'),
-                                          late: overdue(o)),
-                                      const Icon(Icons.arrow_forward_ios,
-                                          size: 16)
+                                          late: overdue(o), date: true),
+                                      Icon(Icons.arrow_forward_ios,
+                                          size: 14, color: muted)
                                     ])));
                           })
                       ]);
                     })),
             ]);
     return LayoutBuilder(builder: (_, box) {
-      final extended = box.maxWidth >= 1050;
-      return Row(children: [
-        NavigationRail(
-            extended: extended,
-            backgroundColor: colors.surfaceContainerLow,
-            selectedIndex: tab,
-            onDestinationSelected: goTo,
-            destinations: [
-              for (final d in const [
-                ('Home', Icons.dashboard_outlined),
-                ('Orders', Icons.receipt_long_outlined),
-                ('Customers', Icons.people_outline),
-                ('Team', Icons.badge_outlined),
-                ('Reports', Icons.bar_chart)
-              ])
-                NavigationRailDestination(
-                    icon:
-                        Tooltip(message: tr(context, d.$1), child: Icon(d.$2)),
-                    label: Tr(d.$1))
-            ]),
-        const VerticalDivider(width: 1),
+      final extended = box.maxWidth >= 960;
+      const destinations = [
+        ('Home', Icons.dashboard_outlined),
+        ('Orders', Icons.receipt_long_outlined),
+        ('Customers', Icons.people_outline),
+        ('Team', Icons.badge_outlined),
+        ('Reports', Icons.bar_chart),
+      ];
+      return ColoredBox(color: canvas, child: Row(children: [
+        SizedBox(
+          width: extended ? 224 : 66,
+          child: Material(color: surface, child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 16),
+            children: [
+              for (var i = 0; i < destinations.length; i++)
+                Padding(padding: const EdgeInsets.only(bottom: 5),
+                  child: Tooltip(
+                    message: tr(context, destinations[i].$1),
+                    child: Semantics(
+                      selected: i == tab,
+                      button: true,
+                      child: Material(
+                        color: i == tab ? colors.primary.withAlpha(dark ? 38 : 20) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(9),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(9),
+                          mouseCursor: SystemMouseCursors.click,
+                          onTap: () => goTo(i),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: extended ? 12 : 0, vertical: 13),
+                            child: Row(mainAxisAlignment: extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+                              children: [
+                                Icon(destinations[i].$2, size: 21,
+                                    color: i == tab ? colors.primary : muted),
+                                if (extended) ...[
+                                  const SizedBox(width: 12),
+                                  Expanded(child: Tr(destinations[i].$1,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: i == tab ? colors.primary : muted,
+                                      fontWeight: i == tab ? FontWeight.w700 : FontWeight.w500,
+                                    ),
+                                  )),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          )),
+        ),
+        VerticalDivider(width: 1, thickness: 1, color: border),
         Expanded(
             child: tab < 2
                 ? board()
@@ -434,7 +538,7 @@ extension _Desktop on _WorkspaceState {
                                 padding: const EdgeInsets.all(24),
                                 children: [content()]))
                   ]))
-      ]);
+      ]));
     });
   }
 }
