@@ -155,6 +155,7 @@ void main() {
                 'shops': {'name': 'Sample Studio'}
               }, client: client, onSwitch: () {}))));
       await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('desk-welcome')), findsOneWidget);
       final sidebar = find.byKey(const ValueKey('desktop-sidebar'));
       expect(sidebar, findsOneWidget);
       expect(t.getSize(sidebar).width, lang == 'fa' ? 66 : 224);
@@ -196,6 +197,10 @@ void main() {
         expect(current['due_date'], orderDay(2));
         expect(find.text(orderDay(lateOrder ? -1 : 5)), findsOneWidget);
       }
+      await t.binding.setSurfaceSize(const Size(550, 800));
+      await t.pumpAndSettle();
+      expect(t.getSize(sidebar).width, 66);
+      expect(find.textContaining('Demo customer'), findsOneWidget);
       expect(t.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
     });
