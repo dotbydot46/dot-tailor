@@ -585,6 +585,7 @@ class _WorkspaceState extends State<Workspace>{
  SupabaseClient get api=>widget.client??Supabase.instance.client;
  int tab=0;bool busy=true;String? error;String search='';List<RowData> customers=[],employees=[],orders=[],payments=[];bool get desk=>defaultTargetPlatform==TargetPlatform.windows&&!worker;
  Map<String,RowData> jobs={};
+ DateTime? lastLoaded;
  RowData? jobFor(RowData order)=>order['simple']==true?jobs[order['id']]:null;
  String get shop=>widget.member['shop_id'] as String;String get role=>widget.member['role'] as String;bool get owner=>role=='owner';bool get worker=>role=='employee';RowData? loadedSettings;RowData get settings=>loadedSettings??Map<String,dynamic>.from(widget.member['shops'] as Map);String fmt(dynamic n)=>'${settings['currency']} ${money(n).toStringAsFixed(2)}';@override void initState(){super.initState();refresh();}
  Future<List<RowData>> fetch(String table)=>api.from(table).select().eq('shop_id',shop).then(rows);
@@ -592,6 +593,7 @@ class _WorkspaceState extends State<Workspace>{
  if(desk){
    final items=rows(await api.from('order_items').select('order_id,jobs(id,state,stage,due_date,employee_id)').eq('shop_id',shop).eq('cancelled',false));
    jobs=desktopJobs(items);
+    lastLoaded=DateTime.now();
  }}if(mounted)setState(()=>busy=false);}catch(e){if(mounted)setState((){error='$e';busy=false;});}}
  Future<void> action(Future<void> Function() work) async{if(busy||!mounted)return;setState(()=>busy=true);try{await work();await refresh();}catch(e){if(mounted){setState(()=>busy=false);showError(context,e);}}}
  RowData? find(List<RowData> data,dynamic id)=>data.where((r)=>r['id']==id).firstOrNull;String customerName(RowData o)=>find(customers,o['customer_id'])?['name']?.toString()??'Customer';String employeeName(RowData o)=>find(employees,o['employee_id'])?['name']?.toString()??'Unassigned';num received(RowData o)=>payments.where((p)=>p['order_id']==o['id']).fold<num>(0,(a,p)=>a+money(p['amount']));num remaining(RowData o)=>money(o['price'])-received(o);bool active(RowData o)=>!['Delivered','Cancelled'].contains(o['status']);

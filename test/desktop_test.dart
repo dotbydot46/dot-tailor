@@ -96,6 +96,7 @@ void main() {
       await t.binding.setSurfaceSize(Size(lang == 'fa' ? 940 : 1280, 800));
       addTearDown(() => t.binding.setSurfaceSize(null));
       final current = {...job};
+      final lateOrder = lang == 'ps';
       final client = SupabaseClient('https://example.invalid', 'test',
           isolate: LocalJson(), httpClient: MockClient((request) async {
         final endpoint = request.url.pathSegments.last;
@@ -116,6 +117,7 @@ void main() {
           result = [
             {
               ...order,
+              if (lateOrder) 'due_date': orderDay(-1),
               if (current['employee_id'] != null) ...{
                 'employee_id': 'e',
                 'status': 'Assigned'
@@ -160,6 +162,12 @@ void main() {
       final navOrders = find.byKey(const ValueKey('desktop-nav-Orders'));
       expect(navHome, findsOneWidget);
       expect(navOrders, findsOneWidget);
+      expect(find.text('${translate(lang, "Awaiting collection")}  0'), findsOneWidget);
+      if (lateOrder) {
+        await t.tap(find.text('${translate(lang, "Overdue")}  1'));
+        await t.pumpAndSettle();
+        expect(find.textContaining('Demo customer'), findsOneWidget);
+      }
       await t.tap(navOrders);
       await t.pumpAndSettle();
       await t.tap(navHome);
@@ -171,21 +179,22 @@ void main() {
       await t.pumpAndSettle();
       expect(current['stage'], 'stitching');
       expect(find.text(translate(lang, 'Awaiting worker')), findsNWidgets(2));
-      if (lang == 'en') {
+      if (lang == 'en' || lateOrder) {
+        final assign = translate(lang, 'Assign');
         await t.tap(find.textContaining('Demo customer'));
         await t.pumpAndSettle();
-        await t.ensureVisible(find.text('Assign'));
-        await t.tap(find.text('Assign'));
+        await t.ensureVisible(find.text(assign));
+        await t.tap(find.text(assign));
         await t.pumpAndSettle();
         await t.tap(find.byType(DropdownButtonFormField<String>));
         await t.pumpAndSettle();
         await t.tap(find.text('Test tailor').last);
         await t.pumpAndSettle();
-        await t.tap(find.widgetWithText(FilledButton, 'Assign'));
+        await t.tap(find.widgetWithText(FilledButton, assign));
         await t.pumpAndSettle();
         expect(current['employee_id'], 'e');
         expect(current['due_date'], orderDay(2));
-        expect(find.text(orderDay(5)), findsOneWidget);
+        expect(find.text(orderDay(lateOrder ? -1 : 5)), findsOneWidget);
       }
       expect(t.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;

@@ -155,7 +155,9 @@ extension _Desktop on _WorkspaceState {
               normalizeOrderNumber(search)
                   .replaceFirst('#', '')
                   .toLowerCase()) &&
-          (orderFilter == 'Worker overdue'
+          (['Due today', 'Overdue'].contains(orderFilter)
+              ? matchesWork(o, orderFilter, today)
+              : orderFilter == 'Worker overdue'
               ? workerLate(o, job, today)
               : orderFilter == 'All' || deskStage(o, job) == orderFilter);
     }).toList();
@@ -190,7 +192,9 @@ extension _Desktop on _WorkspaceState {
                           Row(mainAxisSize: MainAxisSize.min, children: [
                             Icon(Icons.calendar_today_outlined, size: 14, color: muted),
                             const SizedBox(width: 7),
-                            Text(today, textDirection: TextDirection.ltr,
+                            Text(lastLoaded == null ? today :
+                                  '${lastLoaded!.toIso8601String().substring(0,10)}  ·  ${tr(context,"Last refreshed")} ${lastLoaded!.toIso8601String().substring(11,16)}',
+                                  textDirection: TextDirection.ltr,
                                 style: theme.textTheme.bodySmall?.copyWith(color: muted)),
                           ])
                         ]),
@@ -210,6 +214,20 @@ extension _Desktop on _WorkspaceState {
                   ]),
               const SizedBox(height: 20),
               if (home) ...[
+                Wrap(spacing: 10, runSpacing: 6, children: [
+                  for (final key in ['Due today', 'Overdue', if (staffed) 'Awaiting collection'])
+                    ActionChip(
+                      avatar: Icon(switch (key) {
+                        'Due today' => Icons.today_outlined,
+                        'Overdue' => Icons.schedule_outlined,
+                        _ => Icons.shopping_bag_outlined,
+                      }, size: 17, color: key == 'Overdue' && list.any(overdue)
+                          ? colors.error : colors.primary),
+                      label: Text('${tr(context, key)}  ${list.where((o) => matchesWork(o, key, today)).length}'),
+                      onPressed: () => select(key),
+                    ),
+                ]),
+                const SizedBox(height: 14),
                 LayoutBuilder(builder: (_, box) {
                   final items = [
                     ('New', Icons.receipt_long_outlined),
@@ -300,6 +318,8 @@ extension _Desktop on _WorkspaceState {
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   for (final key in [
                     'All',
+                    'Due today',
+                    'Overdue',
                     'New',
                     if (staffed) ...[
                       'Awaiting worker',
@@ -561,13 +581,16 @@ class _AssignmentState extends State<_Assignment> {
           ? widget.job['employee_id']
           : null;
   late final now = DateUtils.dateOnly(DateTime.now());
-  late final limit = DateTime.tryParse(val(widget.order, 'due_date'));
+  late final collection = DateTime.tryParse(val(widget.order, 'due_date'));
+  late final missed = collection?.isBefore(now) ?? false;
+  late final limit = missed ? null : collection;
   late DateTime due = widget.job['employee_id'] != null
       ? DateTime.tryParse(val(widget.job, 'due_date')) ?? now
       : DateTime(now.year, now.month, now.day + 2);
   @override
   void initState() {
     super.initState();
+    if (due.isBefore(now)) due = now;
     if (limit != null && due.isAfter(limit!)) due = limit!;
   }
 
@@ -605,13 +628,16 @@ class _AssignmentState extends State<_Assignment> {
                             final d = await showDatePicker(
                                 context: context,
                                 firstDate: now,
-                                lastDate: DateTime(now.year + 10, 12, 31),
+                                lastDate: limit ?? DateTime(now.year + 10, 12, 31),
                                 initialDate: due.isBefore(now) ? now : due);
                             if (mounted && d != null) setState(() => due = d);
                           },
                           label: Text(
                               '${tr(context, "Worker deadline")}   ${orderDate(due)}')),
-                      if (!valid)
+                      if (missed)
+                    Tr('Collection is overdue. This changes only the worker deadline.',
+                        style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  if (!valid)
                         Tr('Select a deadline on or before collection.',
                             style: TextStyle(
                                 color: Theme.of(context).colorScheme.error)),

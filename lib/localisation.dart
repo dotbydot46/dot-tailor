@@ -20,6 +20,8 @@ const translations = <String,List<String>>{
  'Work desk':['د کار مېز','میز کار'],
  'Print preview':['د چاپ مخکتنه','پیش‌نمایش چاپ'],
  'Paid':['ورکړل شوې پیسې','پرداخت شده'],
+ 'Last refreshed':['وروستی تازه کول','آخرین به‌روزرسانی'],
+ 'Collection is overdue. This changes only the worker deadline.':['د سپارلو نېټه تېره شوې ده. یوازې د خیاط مهلت بدلېږي.','تاریخ تحویل گذشته است. فقط مهلت خیاط تغییر می‌کند.'],
  'Select a deadline on or before collection.':['د سپارلو نېټه یا تر هغې مخکې نېټه وټاکئ.','مهلت را تا روز تحویل یا پیش از آن تعیین کنید.'],
  'Order changed. Refresh and try again.':['فرمایش بدل شوی. تازه یې کړئ او بیا هڅه وکړئ.','سفارش تغییر کرده است. تازه کنید و دوباره تلاش کنید.'],
  'Save measurements':['اندازې ثبت کړئ','ثبت اندازه‌ها'],
