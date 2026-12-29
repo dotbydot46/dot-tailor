@@ -380,7 +380,16 @@ class _FieldsDialogState extends State<_FieldsDialog> {
             keyboardType:f.key=='phone'?TextInputType.phone:f.key=='amount'?const TextInputType.numberWithOptions(decimal:true):null,
             textDirection:['phone','amount','code'].contains(f.key)?TextDirection.ltr:null,
             decoration: InputDecoration(labelText: tr(context,f.label)),
-            validator: (v) => f.required && (v ?? '').trim().isEmpty ? tr(context,'Required') : f.key=='amount'&&(parseOrderAmount(v??'')==null||(parseOrderAmount(v??'')??0)<=0)?tr(context,'Use a positive number'):null,
+            validator: (v) {
+              final value=(v??'').trim();
+              if(f.required && value.isEmpty)return tr(context,'Required');
+              if(f.key=='phone' && f.required){
+                final number=normalizeOrderNumber(value).replaceAll(RegExp(r'[\s()\-]'),'');
+                if(!RegExp(r'^\+?[0-9]+$').hasMatch(number))return tr(context,'Enter a phone number');
+              }
+              if(f.key=='amount' && (parseOrderAmount(value)??0)<=0)return tr(context,'Use a positive number');
+              return null;
+            },
           ) : DropdownButtonFormField<String>(
             initialValue: controllers[f.key]!.text,
             isExpanded: true,
@@ -586,7 +595,7 @@ class _WorkspaceState extends State<Workspace>{
  Future<RowData?> customerForm([RowData? c]) async {
    final d=await editFields(context,c==null?'Add customer':'Edit customer',[
      Field('name','Full name',c?['name']??''),
-     Field('phone','Phone (optional)',c?['phone']??'',null,false),
+     Field('phone',c==null?'Phone':'Phone (optional)',c?['phone']??'',null,c==null),
      Field('notes','Notes',c?['notes']??'',null,false),
    ]);
    if(d==null||!mounted||busy)return null;

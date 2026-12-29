@@ -73,6 +73,18 @@ void main() {
       await tester.enterText(find.byType(TextFormField).first, 'Demo');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
+      expect(find.text('Required'), findsOneWidget);
+      expect(rows, isEmpty);
+      final phone = find.byType(TextFormField).at(1);
+      await tester.enterText(phone, '---');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a phone number'), findsOneWidget);
+      expect(rows, isEmpty);
+      await tester.enterText(phone, '۰۷۰۱۲۳۴۵۶۷');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(rows.single['phone'], '۰۷۰۱۲۳۴۵۶۷');
       final studio =
           tester.widget<MeasurementStudio>(find.byType(MeasurementStudio));
       expect(studio.customer, 'Demo');
@@ -81,7 +93,17 @@ void main() {
       expect(rows.single['full_name'], 'Demo');
       if (source == 'Home') {
         await tester.enterText(find.byType(TextFormField).first, '25');
-        await tester.tap(find.text('Save measurements'));
+        final notes = find.byKey(const ValueKey('measurement-notes'));
+        await tester.dragUntilVisible(
+            notes, find.byType(ListView).first, const Offset(0, -350));
+        await tester.pumpAndSettle();
+        await tester.enterText(notes, 'Keep design');
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        final button = find.widgetWithText(FilledButton, 'Save measurements');
+        expect(tester.getBottomLeft(button).dy, lessThanOrEqualTo(340));
+        await tester.tap(button);
         await tester.pumpAndSettle();
         expect(savedFor, 'new-id');
       } else {
