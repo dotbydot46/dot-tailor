@@ -107,4 +107,82 @@ void main() {
       await t.binding.setSurfaceSize(null);
     }
   });
+  test('private projection and durable retry after lost reply', () async {
+    final calls = <RowData>[];
+    final first = MonitorSync(db, (a) async {
+      calls.add(a);
+      throw const SocketException('offline');
+    });
+    expect(await first.run('u'), 'This PC only');
+    first.enable('u');
+    expect(await first.run('other'), 'Sign in to sync');
+    expect(calls, isEmpty);
+    expect(await first.run('u'), 'Pending sync');
+    final record = calls.single['p_data']['orders'].single as Map;
+    expect(
+        record.keys,
+        unorderedEquals([
+          'customer',
+          'number',
+          'worker',
+          'garment',
+          'quantity',
+          'stage',
+          'due',
+          'workerDue'
+        ]));
+    db.close();
+    db = LocalShop(path);
+    db.change('one', 'cut');
+    final retry = MonitorSync(db, (a) async {
+      calls.add(a);
+      return true;
+    });
+    expect(await retry.run('u'), 'Synced');
+    expect(calls[0], calls[1]);
+    expect(calls.last['p_previous'], calls.first['p_revision']);
+    expect(calls.last['p_data']['orders'].single['stage'], 'Awaiting worker');
+    await retry.run('u');
+    expect(calls.length, 3);
+    db.change('one', 'complete');
+    db.change('one', 'deliver');
+    await retry.run('u');
+    expect(calls.last['p_data']['orders'], isEmpty);
+    retry.stop();
+    expect(await retry.run('u'), 'This PC only');
+    expect(calls.last['p_data'], isNull);
+  });
+  test('conflict does not overwrite another revision or change local data',
+      () async {
+    final sync = MonitorSync(db, (a) async => false);
+    sync.enable('me');
+    expect(await sync.run('me'), 'Sync conflict');
+    expect(sync.link!['revision'], isNull);
+    expect(db.list('orders').single['status'], 'New');
+  });
+  for (final lang in ['en', 'ps', 'fa']) {
+    testWidgets('read only mobile panel $lang', (t) async {
+      await t.binding.setSurfaceSize(const Size(320, 640));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      db.change('one', 'assign', {
+        'employee_id': worker,
+        'due_date': '2020-01-01',
+        'state': 'assigned'
+      });
+      await t.pumpWidget(LanguageScope(
+          language: lang,
+          child: MaterialApp(
+              home: Directionality(
+                  textDirection:
+                      lang == 'en' ? TextDirection.ltr : TextDirection.rtl,
+                  child: Scaffold(
+                      body: ListView(children: [
+                    MonitorPanel(monitorSnapshot(db), '2026-12-30T13:12:00Z')
+                  ]))))));
+      expect(find.textContaining("O'Neil"), findsOneWidget);
+      expect(find.textContaining('Ahmad'), findsOneWidget);
+      expect(find.text(translate(lang, 'Overdue')), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
 }

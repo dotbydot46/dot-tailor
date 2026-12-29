@@ -1,7 +1,7 @@
 part of 'main.dart';
 
 const _localNotice =
-    'A separate shop for this Windows account. Records stay on this PC and do not sync to mobile.';
+    'A separate shop for this Windows account. Mobile view is optional.';
 
 class LocalEntry extends StatelessWidget {
   final Directory? directory;
