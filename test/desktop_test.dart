@@ -142,7 +142,7 @@ void main() {
       await t.pumpWidget(LanguageScope(
           language: lang,
           child: MaterialApp(
-              theme: dotTheme(Brightness.light, rtl: lang != 'en'),
+              theme: dotTheme(lang == 'fa' ? Brightness.dark : Brightness.light, rtl: lang != 'en'),
               builder: (_, child) => Directionality(
                   textDirection:
                       lang == 'en' ? TextDirection.ltr : TextDirection.rtl,
@@ -153,7 +153,17 @@ void main() {
                 'shops': {'name': 'Sample Studio'}
               }, client: client, onSwitch: () {}))));
       await t.pumpAndSettle();
-      expect(find.byType(NavigationRail), findsOneWidget);
+      final sidebar = find.byKey(const ValueKey('desktop-sidebar'));
+      expect(sidebar, findsOneWidget);
+      expect(t.getSize(sidebar).width, lang == 'fa' ? 66 : 224);
+      final navHome = find.byKey(const ValueKey('desktop-nav-Home'));
+      final navOrders = find.byKey(const ValueKey('desktop-nav-Orders'));
+      expect(navHome, findsOneWidget);
+      expect(navOrders, findsOneWidget);
+      await t.tap(navOrders);
+      await t.pumpAndSettle();
+      await t.tap(navHome);
+      await t.pumpAndSettle();
       expect(find.textContaining('Demo customer'), findsOneWidget);
       await t.tap(find.textContaining('Demo customer'));
       await t.pumpAndSettle();
