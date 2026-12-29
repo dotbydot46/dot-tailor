@@ -279,6 +279,8 @@ class ShopReportData {
   final Map<String, int> statuses = {};
   final List<int> bins = [];
   final List<String> dates = [];
+  final completedBy = <Object, int>{};
+  int shared = 0, unassigned = 0;
   int garments = 0;
   num received = 0, value = 0, owed = 0;
   ShopReportData(
@@ -309,6 +311,17 @@ class ShopReportData {
       final status = shopStatus(o);
       statuses[status] = (statuses[status] ?? 0) + 1;
       if (status == 'Cancelled') continue;
+      if (o['status'] == 'Ready' || o['status'] == 'Delivered') {
+        final id = o['employee_id'];
+        // v03_orders returns only the first job for multi-job orders.
+        if (o['simple'] == false) {
+          shared++;
+        } else if (id == null) {
+          unassigned++;
+        } else {
+          completedBy[id] = (completedBy[id] ?? 0) + 1;
+        }
+      }
       garments += money(o['quantity']).toInt();
       final price = money(o['price']);
       value += price;
@@ -338,9 +351,11 @@ class ShopReports extends StatefulWidget {
   const ShopReports(
       {super.key,
       required this.orders,
+      this.employees = const [],
       required this.payments,
       required this.currency});
   final List<RowData> orders;
+  final List<RowData> employees;
   final List<RowData>? payments;
   final String currency;
   @override
@@ -356,6 +371,16 @@ class _ShopReportsState extends State<ShopReports> {
     final c = Theme.of(context).colorScheme;
     final data = ShopReportData(
         widget.orders, widget.payments ?? [], days, DateTime.now());
+    int count(RowData e) => data.completedBy[e['id']] ?? 0;
+    final team = widget.employees.toList()
+      ..sort((a, b) {
+        final diff = count(b).compareTo(count(a));
+        return diff != 0 ? diff : val(a, 'name').compareTo(val(b, 'name'));
+      });
+    final known = team.map((e) => e['id']).toSet();
+    final missing = data.completedBy.entries
+        .where((e) => !known.contains(e.key))
+        .fold<int>(0, (n, e) => n + e.value);
     final peak = data.bins.fold<int>(1, (a, b) => a > b ? a : b);
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -475,6 +500,34 @@ class _ShopReportsState extends State<ShopReports> {
           const Divider(height: 24),
           line('Garments ordered', '${data.garments}'),
         ]
+      ]),
+      panel([
+        Tr('Completed orders by employee',
+            style: t.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        Tr('Based on orders placed in this period', style: t.bodySmall),
+        const SizedBox(height: 10),
+        if (team.isEmpty) const Tr('No employees yet'),
+        for (final e in team)
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              child: Row(children: [
+                CircleAvatar(
+                    radius: 17,
+                    backgroundColor: c.primaryContainer,
+                    child: Icon(Icons.person_outline,
+                        size: 20, color: c.onPrimaryContainer)),
+                const SizedBox(width: 12),
+                Expanded(child: Text(val(e, 'name'), style: t.titleSmall)),
+                const SizedBox(width: 8),
+                Text('${count(e)}',
+                    key: ValueKey('finished-${e["id"]}'),
+                    style: t.titleLarge?.copyWith(
+                        color: c.primary, fontWeight: FontWeight.bold)),
+              ])),
+        if (data.unassigned > 0) line('Unassigned', '${data.unassigned}'),
+        if (data.shared > 0) line('Multiple jobs', '${data.shared}'),
+        if (missing > 0) line('Employee unavailable', '$missing'),
       ]),
       if (widget.payments != null)
         panel([
