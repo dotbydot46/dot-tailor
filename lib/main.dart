@@ -7,6 +7,7 @@ import 'package:app_links/app_links.dart';
 import 'brand_logo.dart';
 import 'login_visual.dart';
 import 'local_shop.dart';
+import 'shop_backup.dart';
 import 'measurement_studio.dart';
 import 'garment_preferences.dart';
 import 'localisation.dart';
@@ -18,6 +19,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 part 'customer_records.dart';
+part 'backup_page.dart';
+part 'production_card.dart';
 part 'shop_dashboard.dart';
 part 'local_entry.dart';
 part 'desktop_monitor.dart';
@@ -456,91 +459,13 @@ Map<String,String> shopActions(RowData order, {required bool worker,required boo
   };
 }
 
-class ProductionCard extends StatefulWidget{
- final RowData order; final Map<String,String> actions;
- final String? next,customer,employee,total,balance;
- final bool contactRecorded;
- const ProductionCard({super.key,required this.order,required this.actions,this.next,this.customer,this.employee,this.total,this.balance,this.contactRecorded=false});
- @override State<ProductionCard> createState()=>_ProductionCardState();
-}
-class _ProductionCardState extends State<ProductionCard>{
- final checked=<int>{};bool closing=false;
- static const inspection=[
- ['Measurements checked','اندازې وکتل شوې','اندازه‌ها بررسی شدند'],
- ['Collar matches selected design','کالر له ټاکلي ډیزاین سره سم دی','یخن مطابق طرح انتخابی است'],
- ['Sleeves and cuffs checked','استین او کف وکتل شول','آستین و کف بررسی شدند'],
- ['Pockets and placket checked','جېبونه او پټۍ وکتل شول','جیب‌ها و پټی بررسی شدند'],
- ['Stitching quality checked','د ګنډلو کیفیت وکتل شو','کیفیت دوخت بررسی شد'],
- ['Garments finished and clean','جامې بشپړې او پاکې دي','لباس‌ها تکمیل و پاک هستند'],
- ['Buttons checked','تڼۍ وکتل شوې','دکمه‌ها بررسی شدند'],
- ['Garments ironed','جامې اوتو شوې دي','لباس‌ها اتو شده‌اند'],
- ['Garments packed','جامې په پاکټ کې بندې شوې دي','لباس‌ها بسته‌بندی شده‌اند'],
- ];
- int get language=>styleLanguage(LanguageScope.of(context));
- String local(String en,String ps,String fa)=>[en,ps,fa][language];
- bool get approving=>widget.actions.containsKey('next')&&widget.next=='Ready';
- void choose(String action){if(closing||(action=='next'&&approving&&checked.length!=inspection.length))return;closing=true;Navigator.pop(context,action);}
- Widget pair(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(child:Tr(label,style:Theme.of(context).textTheme.bodySmall)),Flexible(child:Text(value,textAlign:TextAlign.end))]));
- String actionLabel(String key)=>key=='contact'?local('Contact customer','مشتري سره اړیکه ونیسئ','با مشتری تماس بگیرید'):key=='next'&&widget.next=='Quality check'?local('Complete stitching','جوړه وګنډل شوه','دوخت لباس تکمیل شد'):key=='next'&&widget.next!='Ready'?'${tr(context,'Move to')} ${tr(context,widget.next??'')}':tr(context,widget.actions[key]??key);
- @override Widget build(BuildContext context){
- final o=widget.order,lang=LanguageScope.of(context);
- final raw=o['snapshot'];final snap=raw is Map?raw:null;final stored=snap?['values'];
- final values=stored is Map?Map<String,dynamic>.from(stored):<String,dynamic>{};
- final unit=(snap?['unit']??'').toString();
- final keys=<String>[for(final i in quickMeasurements)if(values.containsKey(tailorFields[i][0]))tailorFields[i][0],for(final k in values.keys)if(!quickMeasurements.any((i)=>tailorFields[i][0]==k))k];
- final savedDesign=StyleNote.decode(val(o,'notes'));final design=StyleNote(savedDesign.notes,Map<String,String>.of(savedDesign.preferences)..remove('card_pattern'));final c=Theme.of(context).colorScheme;
- final desktop=defaultTargetPlatform==TargetPlatform.windows&&widget.actions.containsKey('sheet');
- final primary=[ 'cut',if(desktop&&o['employee_id']==null)'assign','complete','contact','deliver','next'].where(widget.actions.containsKey).firstOrNull;
- return Scaffold(appBar:AppBar(title:Text(local('Production card','د ګنډلو کارت','کارت خیاطی')),actions:const [LanguageMenu()]),
- body:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,24),children:[
- Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
- Row(children:[Expanded(child:Text('#${o['number']}',style:Theme.of(context).textTheme.headlineSmall)),Flexible(child:Chip(label:Tr(shopStatus(o))))]),
- Text(tr(context,val(o,'garment')),style:Theme.of(context).textTheme.titleLarge),
- const SizedBox(height:8),pair('Quantity',val(o,'quantity')),pair('Due',val(o,'due_date')),
- if(val(o,'fabric').isNotEmpty)pair('Fabric provider',tr(context,val(o,'fabric'))),
- if(widget.customer!=null)pair('Customer',widget.customer!),if(widget.employee!=null)pair('Employee',widget.employee!),
- if(widget.total!=null)...[const Divider(),pair('Total price',widget.total!),pair('Balance',widget.balance??'')],
- if(widget.contactRecorded)const Tr('Customer contact recorded'),
- ]))),
- const SizedBox(height:16),
- Row(children:[Expanded(child:Tr('Measurements',style:Theme.of(context).textTheme.titleLarge)),if(unit.isNotEmpty)Tr(unit)]),const SizedBox(height:8),
- if(values.isEmpty)const Card(child:Padding(padding:EdgeInsets.all(16),child:Tr('No measurements')))else
- LayoutBuilder(builder:(context,limits){final count=limits.maxWidth>=600?4:limits.maxWidth>=320?3:2;final width=(limits.maxWidth-(count-1)*8)/count;return Wrap(spacing:8,runSpacing:8,children:[
- for(final k in keys)SizedBox(width:width,child:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:c.surfaceContainerLow,borderRadius:BorderRadius.circular(14),border:Border.all(color:c.outlineVariant)),child:Column(children:[
- Text(measurementLabel(lang,k),textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodyMedium),const SizedBox(height:6),
- Text(productionMeasure(values[k],unit),textDirection:TextDirection.ltr,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)), 
- ]))),
- ]);}),
- const SizedBox(height:16),
- if(design.preferences.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(local('Selected designs','ټاکل شوي ډیزاینونه','طرح‌های انتخاب شده'),style:Theme.of(context).textTheme.titleLarge),const SizedBox(height:8),for(final f in styleFields.where((f)=>f.choices.containsKey(design.preferences[f.key])))Padding(key:ValueKey('style:${f.key}:${design.preferences[f.key]}'),padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[SizedBox(width:56,height:44,child:CustomPaint(painter:StyleSketch(f.key,design.preferences[f.key]!,c.primary))),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(f.labels[language],style:Theme.of(context).textTheme.bodySmall?.copyWith(color:c.onSurfaceVariant)),Text(f.choices[design.preferences[f.key]]![language],style:Theme.of(context).textTheme.titleMedium?.copyWith(color:c.primary,fontWeight:FontWeight.w700))])),Icon(Icons.check_circle_outline,color:c.primary,size:20)]))])))else Card(child:Padding(padding:const EdgeInsets.all(16),child:Text(local('No design options saved','ډیزاین نه دی ټاکل شوی','طرح انتخاب نشده است')))),
- if(design.notes.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Tr('Instructions'),const SizedBox(height:8),Text(design.notes)]))),
- if(o['simple']!=true)const Tr('Multiple production jobs: this pilot shows a summary only.')else if(widget.next!=null)ProductionProgress(status:val(o,'status')),
- if(approving)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
- Text(local('Quality inspection','د کیفیت کتنه','بررسی کیفیت'),style:Theme.of(context).textTheme.titleLarge),
- Text('${checked.length}/${inspection.length}'),
- const SizedBox(height:8),LinearProgressIndicator(value:checked.length/inspection.length),
- const SizedBox(height:8),
- Text(local('Check each item before approval. Checks are not stored separately in this pilot.','تر تایید مخکې هر توکی وګورئ. په دې ازمایښتي نسخه کې نښې جلا نه ثبتېږي.','پیش از تأیید هر مورد را بررسی کنید. در این نسخه آزمایشی تیک‌ها جداگانه ذخیره نمی‌شوند.')),
- 
- for(var i=0;i<inspection.length;i++)CheckboxListTile(contentPadding:EdgeInsets.zero,value:checked.contains(i),title:Text(inspection[i][language]),onChanged:(v)=>setState((){if(v==true){checked.add(i);}else{checked.remove(i);}})),
- ]))),
- if(!desktop)for(final key in widget.actions.keys.where((k)=>k!=primary))Padding(padding:const EdgeInsets.only(top:8),child:OutlinedButton(onPressed:closing?null:()=>choose(key),child:Text(actionLabel(key)))),
- ]),bottomNavigationBar:desktop?SafeArea(child:Material(color:c.surfaceContainerLow,child:Padding(
- padding:const EdgeInsets.all(14),child:Wrap(alignment:WrapAlignment.end,spacing:10,runSpacing:8,children:[
- for(final k in widget.actions.keys.where((k)=>k!=primary))
- OutlinedButton.icon(icon:Icon(['sheet','receipt'].contains(k)?Icons.print_outlined:Icons.arrow_forward_rounded),onPressed:closing?null:()=>choose(k),label:Text(actionLabel(k))),
- if(primary!=null)FilledButton(onPressed:closing?null:()=>choose(primary),child:Text(actionLabel(primary))),
- ])))):primary==null?null:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:closing||(approving&&checked.length!=inspection.length)?null:()=>choose(primary),child:Text(actionLabel(primary))))));
- }
-}
-
-
 class TailorSettings extends StatefulWidget{
  final String shopName,currency,unit,accountName,email,role;
  final bool canEditShop;
  final Future<void> Function(String,String) onSaveShop;
  final bool local;
- const TailorSettings({super.key,this.local=false,required this.shopName,required this.currency,required this.unit,required this.accountName,required this.email,required this.role,required this.canEditShop,required this.onSaveShop});
+ final ShopBackup? backup;
+ const TailorSettings({super.key,this.local=false,this.backup,required this.shopName,required this.currency,required this.unit,required this.accountName,required this.email,required this.role,required this.canEditShop,required this.onSaveShop});
  @override State<TailorSettings> createState()=>_TailorSettingsState();
 }
 class _TailorSettingsState extends State<TailorSettings>{
@@ -569,6 +494,10 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Appearance'),
    ValueListenableBuilder<ThemeMode>(valueListenable:appTheme,builder:(context,mode,_)=>Card(child:Column(children:[for(final item in const [(ThemeMode.system,'System default',Icons.brightness_auto),(ThemeMode.light,'Light',Icons.light_mode_outlined),(ThemeMode.dark,'Dark',Icons.dark_mode_outlined)])ListTile(key:ValueKey('theme:${item.$1.name}'),leading:Icon(item.$3),title:Tr(item.$2),trailing:Icon(mode==item.$1?Icons.check_circle:Icons.radio_button_unchecked,color:mode==item.$1?Theme.of(context).colorScheme.primary:null),onTap:()=>setAppTheme(item.$1))]))),
    const Padding(padding:EdgeInsets.all(8),child:Tr('Settings saved on this device')),
+   if(widget.backup!=null)Card(child:ListTile(leading:const Icon(Icons.shield_outlined),title:const Tr('Backup & recovery'),subtitle:const Tr('Encrypted local backups'),trailing:const Icon(Icons.arrow_forward_ios,size:16),onTap:saving?null:()async{
+     final restored=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>BackupPage(widget.backup!)));
+     if(restored==true&&context.mounted)Navigator.pop(context,'switch');
+   })),
    heading('Shop details'),
    Card(child:Column(children:[
     ListTile(leading:const Icon(Icons.storefront),title:const Tr('Shop name'),subtitle:Text(shopName)),
@@ -580,7 +509,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.7.7-pilot'),Tr(widget.local?_localNotice:'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.7.8-pilot'),Tr(widget.local?_localNotice:'Your records are stored online.')]))),
   ]));
  }
 }
@@ -610,7 +539,29 @@ class _WorkspaceState extends State<Workspace>{
  }
  DateTime? lastLoaded;
  RowData? jobFor(RowData order)=>order['simple']==true?jobs[order['id']]:null;
- String get shop=>widget.member['shop_id'] as String;String get role=>widget.member['role'] as String;bool get owner=>role=='owner';bool get worker=>role=='employee';RowData? loadedSettings;RowData get settings=>loadedSettings??Map<String,dynamic>.from(widget.member['shops'] as Map);String fmt(dynamic n)=>'${settings['currency']} ${money(n).toStringAsFixed(2)}';@override void initState(){super.initState();refresh();}
+ String get shop=>widget.member['shop_id'] as String;String get role=>widget.member['role'] as String;bool get owner=>role=='owner';bool get worker=>role=='employee';RowData? loadedSettings;RowData get settings=>loadedSettings??Map<String,dynamic>.from(widget.member['shops'] as Map);String fmt(dynamic n)=>'${settings['currency']} ${money(n).toStringAsFixed(2)}';
+ ShopBackup? backup;
+ Timer? backupTimer;
+ @override void initState(){
+   super.initState();
+   refresh();
+   if(local!=null&&Platform.isWindows){
+     backup=ShopBackup(local!);
+     backupTimer=Timer.periodic(const Duration(minutes:15),(_)=>automaticBackup());
+     scheduleMicrotask(automaticBackup);
+   }
+ }
+ Future<void> automaticBackup()async{
+   final b=backup;
+   if(!mounted||b==null||b.busy)return;
+   if(!b.failed&&b.saved==b.db.changes&&b.last?.day==DateTime.now().day)return;
+   final prior=b.failed;
+   try{await b.save(automatic:true);}catch(_){
+     if(mounted&&!prior)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Backup failed')));
+   }
+   if(mounted&&b.failed!=prior)setState((){});
+ }
+ @override void dispose(){backupTimer?.cancel();super.dispose();}
  Future<List<RowData>> fetch(String table)=>api.from(table).select().eq('shop_id',shop).then(rows);
  Future<void> refresh() async{reportRows=null;if(mounted)setState((){busy=true;error=null;});try{
  final db=local;
@@ -637,7 +588,7 @@ class _WorkspaceState extends State<Workspace>{
  Future<void> openSettings() async {
  final selected=await Navigator.of(context).push<String>(MaterialPageRoute(builder:(_)=>TailorSettings(
   shopName:val(settings,'name'),currency:val(settings,'currency'),unit:val(settings,'unit'),
-  accountName:val(widget.member,'name'),local:local!=null,email:local!=null?'':api.auth.currentUser?.email??'',role:role,
+  accountName:val(widget.member,'name'),local:local!=null,backup:backup,email:local!=null?'':api.auth.currentUser?.email??'',role:role,
   canEditShop:owner,
   onSaveShop:(name,unit)async{
     if(!owner)throw StateError('Not authorized');
@@ -738,7 +689,20 @@ class _WorkspaceState extends State<Workspace>{
    }));
  final d=await Navigator.of(context).push(route);
  await route.completed;
- if(d!=null&&mounted)await refresh();
+ if(d!=null&&mounted){
+   await refresh();
+   if(!mounted||!desk)return;
+   final saved=find(orders,requestId);
+   if(saved==null||error!=null){
+     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Order saved. Refresh Orders to print.')));
+     return;
+   }
+   await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>ProductionCard(
+     order:saved,job:jobFor(saved),customer:customerName(saved),employee:employeeName(saved),
+     total:fmt(saved['price']),balance:fmt(remaining(saved)),
+     actions:const {'sheet':'Print production card','receipt':'Print receipt'},
+     printSaved:(choice)=>deskAction(saved,choice))));
+ }
  }catch(e){if(mounted)showError(context,e);}
  }
  Future<void> orderDetail(RowData o) async {
@@ -746,7 +710,7 @@ class _WorkspaceState extends State<Workspace>{
  if(desk){
    desktopControls(o,jobFor(o),controls,owner);
  }
- final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(order:o,actions:controls,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
+ final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(order:o,job:desk?jobFor(o):null,actions:controls,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
  final choice=await Navigator.of(context).push(route);await route.completed;
  if(choice==null||!mounted)return;
  if(desk && ['cut','assign','sheet','receipt'].contains(choice)){
@@ -904,7 +868,7 @@ class _WorkspaceState extends State<Workspace>{
      for(final o in orders.reversed.take(3))orderTile(o),
    ]);
  }
- @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,backgroundColor:desk?(Theme.of(context).brightness==Brightness.dark?const Color(0xff17232e):Colors.white):null,foregroundColor:desk?Theme.of(context).colorScheme.onSurface:null,surfaceTintColor:desk?Colors.transparent:null,shape:desk?Border(bottom:BorderSide(color:Theme.of(context).brightness==Brightness.dark?const Color(0xff2c3c49):const Color(0xffe0e6eb))):null,titleSpacing:desk?22:null,title:Row(children:[if(desk) const DotBrandLogo(product:'Tailor',width:137,height:37) else const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text(desk && MediaQuery.sizeOf(context).width>=960 ? tr(context,['Work desk','Orders','Customers','Team','Reports'][tab]) : '${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:desk?Theme.of(context).colorScheme.onSurface:Colors.white)))]),actions:[if(local!=null)_MonitorChip(local!),IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='monitor'){await Navigator.push(context,MaterialPageRoute(builder:(_)=>const DesktopOrders()));return;}if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>[if(!desk&&local==null)const PopupMenuItem(value:'monitor',child:Tr('Desktop orders')),const PopupMenuItem(value:'switch',child:Tr('Switch shop')),if(local==null)...const [PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))]])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):desk?desktopBody():RefreshIndicator(onRefresh:refresh,child:tab==2&&!worker
+ @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,backgroundColor:desk?(Theme.of(context).brightness==Brightness.dark?const Color(0xff17232e):Colors.white):null,foregroundColor:desk?Theme.of(context).colorScheme.onSurface:null,surfaceTintColor:desk?Colors.transparent:null,shape:desk?Border(bottom:BorderSide(color:Theme.of(context).brightness==Brightness.dark?const Color(0xff2c3c49):const Color(0xffe0e6eb))):null,titleSpacing:desk?22:null,title:Row(children:[if(desk) const DotBrandLogo(product:'Tailor',width:137,height:37) else const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text(desk && MediaQuery.sizeOf(context).width>=960 ? tr(context,['Work desk','Orders','Customers','Team','Reports'][tab]) : '${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:desk?Theme.of(context).colorScheme.onSurface:Colors.white)))]),actions:[if(backup?.failed==true)IconButton(tooltip:tr(context,'Backup failed'),icon:Icon(Icons.warning_amber,color:Theme.of(context).colorScheme.error),onPressed:openSettings),if(local!=null)_MonitorChip(local!),IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='monitor'){await Navigator.push(context,MaterialPageRoute(builder:(_)=>const DesktopOrders()));return;}if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>[if(!desk&&local==null)const PopupMenuItem(value:'monitor',child:Tr('Desktop orders')),const PopupMenuItem(value:'switch',child:Tr('Switch shop')),if(local==null)...const [PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))]])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):desk?desktopBody():RefreshIndicator(onRefresh:refresh,child:tab==2&&!worker
    ?CustomerDirectory(customers:customers,orders:orders,onOpen:customerDetail,
      onOrder:owner?startCustomerOrder:null)
    :ListView(key:ValueKey(tab),physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(18,18,18,100),children:[Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),child:content()))])),floatingActionButton:desk||busy||worker||tab==0||tab==4||(!owner&&tab!=2)?null:FloatingActionButton.extended(onPressed:tab==2?()=>customerForm():tab==3?()=>employeeForm():orderForm,icon:const Icon(Icons.add),label:Tr(tab==2?'New customer':tab==3?'Employee':'Order')),bottomNavigationBar:worker||desk?null:NavigationBar(selectedIndex:tab,onDestinationSelected:goTo,labelBehavior:NavigationDestinationLabelBehavior.alwaysShow,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr(context,'Home')),NavigationDestination(icon:const Icon(Icons.list_alt),label:tr(context,'Orders')),NavigationDestination(icon:const Icon(Icons.people_outline),label:tr(context,'Customers')),NavigationDestination(icon:const Icon(Icons.badge_outlined),label:tr(context,'Team')),NavigationDestination(icon:const Icon(Icons.bar_chart),label:tr(context,'Reports'))]));}

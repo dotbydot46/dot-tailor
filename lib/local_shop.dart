@@ -26,7 +26,10 @@ class LocalShop {
       _lib.lookupFunction<Void Function(_Strings), void Function(_Strings)>(
           'sqlite3_free_table');
   Pointer<Void> _db = nullptr;
-  LocalShop(String path) {
+  final String path;
+  int changes = 0;
+  bool get closed => _db == nullptr;
+  LocalShop(this.path) {
     try {
       using((a) {
         final out = a<Pointer<Void>>();
@@ -82,6 +85,7 @@ class LocalShop {
   static String _quote(String s) => "'" + s.replaceAll("'", "''") + "'";
   static String get _now => DateTime.now().toUtc().toIso8601String();
   void _put(String kind, RecordMap row) {
+    if (kind != 'monitor') changes++;
     final id = row['id'] as String;
     _sql(
         'INSERT OR REPLACE INTO records VALUES(${_quote(kind)},${_quote(id)},${_quote(jsonEncode(row))})');
@@ -96,6 +100,77 @@ class LocalShop {
             'SELECT body FROM records WHERE kind=${_quote(kind)} AND id=${_quote(id)}')
         .firstOrNull;
     return s == null ? null : jsonDecode(s) as RecordMap;
+  }
+
+  static const tables = [
+    'shop',
+    'customers',
+    'employees',
+    'measurements',
+    'orders',
+    'jobs',
+    'payments'
+  ];
+  RecordMap snapshot() {
+    if (_sql('PRAGMA quick_check').single != 'ok')
+      throw StateError('Database check failed');
+    final kinds = _sql('SELECT DISTINCT kind FROM records');
+    if (kinds.any((k) => k != 'monitor' && !tables.contains(k)))
+      throw StateError('Unsupported data');
+    return {for (final k in tables) k: list(k)};
+  }
+
+  static void validate(RecordMap data) {
+    final ids = <String, Set<String>>{};
+    for (final k in tables) {
+      final seen = ids[k] = <String>{};
+      for (final r in data[k] as List) {
+        if (!seen.add(r['id'] as String)) throw const FormatException();
+      }
+    }
+    final s = data['shop'].single;
+    if (s['id'] != 'local' ||
+        s['name'] is! String ||
+        s['operator'] is! String ||
+        s['currency'] is! String ||
+        !['in', 'cm'].contains(s['unit'])) throw const FormatException();
+    for (final k in ['measurements', 'orders']) {
+      for (final r in data[k]) {
+        if (!ids['customers']!.contains(r['customer_id']))
+          throw const FormatException();
+      }
+    }
+    for (final r in data['payments']) {
+      if (!ids['orders']!.contains(r['order_id']) || r['amount'] is! num)
+        throw const FormatException();
+    }
+    if (ids['orders']!.length != ids['jobs']!.length)
+      throw const FormatException();
+    for (final r in data['orders']) {
+      if (!ids['jobs']!.contains(r['id']) ||
+          r['price'] is! num ||
+          r['number'] is! int ||
+          r['employee_id'] != null &&
+              !ids['employees']!.contains(r['employee_id']))
+        throw const FormatException();
+    }
+  }
+
+  void replaceFromSnapshot(RecordMap data) {
+    validate(data);
+    if (list('monitor').firstOrNull?['owner'] != null)
+      throw StateError('Sharing active');
+    _transaction(() {
+      _sql('DELETE FROM records');
+      for (final k in tables) {
+        for (final row in (data[k] as List).reversed) {
+          _put(k, row);
+        }
+      }
+      if (jsonEncode(snapshot()) !=
+          jsonEncode({for (final k in tables) k: data[k]}))
+        throw StateError('Restore mismatch');
+    });
   }
 
   RecordMap? get shop => _get('shop', 'local');
