@@ -98,11 +98,15 @@ void main() {
             notes, find.byType(ListView).first, const Offset(0, -350));
         await tester.pumpAndSettle();
         await tester.enterText(notes, 'Keep design');
-        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        tester.view.viewInsets =
+            FakeViewPadding(bottom: 260 * tester.view.devicePixelRatio);
         addTearDown(tester.view.resetViewInsets);
         await tester.pumpAndSettle();
         final button = find.widgetWithText(FilledButton, 'Save measurements');
-        expect(tester.getBottomLeft(button).dy, lessThanOrEqualTo(340));
+        expect(
+            tester.getBottomLeft(button).dy,
+            lessThanOrEqualTo(
+                tester.getSize(find.byType(Scaffold).last).height - 260));
         await tester.tap(button);
         await tester.pumpAndSettle();
         expect(savedFor, 'new-id');
