@@ -35,6 +35,12 @@ if (!$env:SUPABASE_URL -or !$env:SUPABASE_KEY) {
 if (!$env:SUPABASE_KEY.StartsWith('sb_publishable_')) {throw 'Expected a public client key'}
 Invoke-FlutterStep pub get
 Invoke-FlutterStep build windows --release "--dart-define=SUPABASE_URL=$env:SUPABASE_URL" "--dart-define=SUPABASE_KEY=$env:SUPABASE_KEY"
+# Ship the app-local x64 C++ runtime so the shop PC needs no developer tools.
+$vswhere=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+$vs=& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$crt=Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Sort-Object FullName -Descending | Select-Object -First 1
+if (!$crt) {throw 'Visual C++ redistributables missing'}
+Copy-Item "$($crt.FullName)\*.dll" -Destination build/windows/x64/runner/Release -Force
 $compiler=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
 if (!(Test-Path $compiler)) { $compiler=(Get-Command ISCC.exe).Source }
 & $compiler installer/dot-tailor.iss
