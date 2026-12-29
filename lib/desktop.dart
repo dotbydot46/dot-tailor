@@ -92,6 +92,7 @@ extension _Desktop on _WorkspaceState {
       return;
     }
     await action(() async {
+      if(local!=null){local!.change(order['id'],choice,patch);return;}
       // Compare the previous state and assignee, then change the job in one write.
       var query = this
           .api

@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Open local shop':['ځايي دوکان پرانیزئ','باز کردن دکان محلی'],
+ 'Create local shop':['ځايي دوکان جوړ کړئ','ایجاد دکان محلی'],
+ 'This PC only':['یوازې دا کمپیوټر','فقط این کمپیوتر'],
+ 'A separate shop for this Windows account. Records stay on this PC and do not sync to mobile.':['د دې وینډوز حساب لپاره جلا دوکان دی. معلومات یوازې په دې کمپیوټر کې ساتل کېږي او موبایل ته نه لېږدول کېږي.','دکان جداگانه برای این حساب ویندوز است. اطلاعات تنها در این کمپیوتر ذخیره می‌شود و با موبایل همگام نمی‌شود.'],
+ 'Cannot open the local shop. Close other copies of Dot Tailor and try again.':['ځايي دوکان نه پرانیستل کېږي. د ډاټ ټېلر نورې کړکۍ وتړئ او بیا هڅه وکړئ.','دکان محلی باز نشد. پنجره‌های دیگر دات تیلر را ببندید و دوباره تلاش کنید.'],
  'Open the confirmation email on this PC.':['د تایید برېښنالیک په همدې کمپیوټر کې پرانیزئ.','ایمیل تأیید را در همین کمپیوتر باز کنید.'],
  'Open the password reset email on this PC.':['د پټنوم بدلولو برېښنالیک په همدې کمپیوټر کې پرانیزئ.','ایمیل تغییر رمز را در همین کمپیوتر باز کنید.'],
  'Shop operator':['د دوکان چلوونکی','گرداننده دکان'],

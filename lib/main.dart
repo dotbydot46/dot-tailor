@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:app_links/app_links.dart';
 import 'brand_logo.dart';
 import 'login_visual.dart';
+import 'local_shop.dart';
 import 'measurement_studio.dart';
 import 'garment_preferences.dart';
 import 'localisation.dart';
@@ -18,6 +19,7 @@ import 'package:uuid/uuid.dart';
 
 part 'customer_records.dart';
 part 'shop_dashboard.dart';
+part 'local_entry.dart';
 part 'desktop.dart';
 part 'print_sheets.dart';
 
@@ -316,6 +318,7 @@ class _LoginState extends State<Login> {
    if(step==AuthStep.login)OutlinedButton(onPressed:busy?null:()=>move(AuthStep.register),child:const Tr('Create an account'))
    else if(reset)TextButton(onPressed:busy?null:cancelRecovery,child:const Tr('Cancel'))
    else if(!linkStep)TextButton(onPressed:busy?null:()=>move(AuthStep.login),child:Tr(register?'Already registered? Sign in':'Back to sign in')),
+   if(defaultTargetPlatform==TargetPlatform.windows && step==AuthStep.login && !busy)const LocalEntry(),
    if(linkStep)TextButton(onPressed:busy?null:resendLink,child:const Tr('Resend email')),
         const SizedBox(height:24),
         const Spacer(),
@@ -332,7 +335,7 @@ class _LoginState extends State<Login> {
 class ShopGate extends StatefulWidget{const ShopGate({super.key});@override State<ShopGate> createState()=>_ShopGateState();}
 class _ShopGateState extends State<ShopGate>{List<RowData>? memberships;String? selected,error;bool busy=false;@override void initState(){super.initState();load();}Future<void> load() async{try{final uid=api.auth.currentUser!.id;final staff=rows(await api.from('shop_members').select('shop_id,role,display_name').eq('user_id',uid).eq('active',true));final workers=rows(await api.from('employees').select('shop_id,name').eq('user_id',uid).eq('active',true));final r=<RowData>[];for(final member in [...staff,...workers.where((w)=>!staff.any((m)=>m['shop_id']==w['shop_id'])).map((w)=>{...w,'role':'employee'})]){final shopData=await api.from('shops').select('name,currency,unit').eq('id',member['shop_id']).maybeSingle();if(shopData!=null)r.add({...member,'name':member['name']??(val(member,'display_name').isNotEmpty?member['display_name']:member['role']),'shops':shopData});}if(mounted)setState((){memberships=r;selected=r.length==1?r.first['shop_id'] as String:null;error=null;});}catch(e){if(mounted)setState(()=>error='$e');}}
  Future<void> setup(bool join) async{final d=await editFields(context,join?'Join a shop':'Create your shop',join?[const Field('code','Invitation code')]:[const Field('shop','Shop name'),Field('name','Your name',(api.auth.currentUser?.userMetadata?['display_name']??'').toString()),const Field('currency','Currency','AFN'),const Field('unit','Measurement unit','in',['in','cm'])]);if(d==null||!mounted)return;setState(()=>busy=true);try{if(join){await api.rpc('accept_invite',params:{'code':d['code']});await load();}else{final id=await api.rpc('v03_create_shop',params:{'n':d['shop'],'person':d['name'],'currency_code':d['currency']!.toUpperCase(),'measurement_unit':d['unit']});await load();if(mounted)setState(()=>selected=id.toString());}}catch(e){if(mounted)showError(context,e);}finally{if(mounted)setState(()=>busy=false);}}
- @override Widget build(BuildContext context){if(selected!=null&&memberships!=null){final r=memberships!.where((m)=>m['shop_id']==selected).firstOrNull;if(r!=null)return Workspace(key:ValueKey(selected),member:r,onSwitch:()=>setState(()=>selected=null));}return Scaffold(appBar:AppBar(title:const Row(children:[DotTailorLogo(compact:true),SizedBox(width:10),Expanded(child:Tr('Your shops',overflow:TextOverflow.ellipsis))]),actions:[const LanguageMenu(),IconButton(onPressed:()=>api.auth.signOut(),icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(20),children:[if(error!=null)...[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:load,child:const Tr('Retry'))]else if(memberships==null)const Center(child:CircularProgressIndicator())else ...[for(final m in memberships!)Card(child:ListTile(title:Text('${m['shops']['name']}'),subtitle:Tr(defaultTargetPlatform==TargetPlatform.windows&&m['role']=='owner'?'Shop operator':val(m,'role')),onTap:()=>setState(()=>selected=m['shop_id'] as String))),FilledButton(onPressed:busy?null:()=>setup(false),child:const Tr('Create shop')),if(defaultTargetPlatform!=TargetPlatform.windows)OutlinedButton(onPressed:busy?null:()=>setup(true),child:const Tr('Join with invitation'))]]));}}
+ @override Widget build(BuildContext context){if(selected!=null&&memberships!=null){final r=memberships!.where((m)=>m['shop_id']==selected).firstOrNull;if(r!=null)return Workspace(key:ValueKey(selected),member:r,onSwitch:()=>setState(()=>selected=null));}return Scaffold(appBar:AppBar(title:const Row(children:[DotTailorLogo(compact:true),SizedBox(width:10),Expanded(child:Tr('Your shops',overflow:TextOverflow.ellipsis))]),actions:[const LanguageMenu(),IconButton(onPressed:()=>api.auth.signOut(),icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(20),children:[if(defaultTargetPlatform==TargetPlatform.windows)const LocalEntry(),if(error!=null)...[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:load,child:const Tr('Retry'))]else if(memberships==null)const Center(child:CircularProgressIndicator())else ...[for(final m in memberships!)Card(child:ListTile(title:Text('${m['shops']['name']}'),subtitle:Tr(defaultTargetPlatform==TargetPlatform.windows&&m['role']=='owner'?'Shop operator':val(m,'role')),onTap:()=>setState(()=>selected=m['shop_id'] as String))),FilledButton(onPressed:busy?null:()=>setup(false),child:const Tr('Create shop')),if(defaultTargetPlatform!=TargetPlatform.windows)OutlinedButton(onPressed:busy?null:()=>setup(true),child:const Tr('Join with invitation'))]]));}}
 class Field{final String key,label,value;final List<String>? options;final bool required;const Field(this.key,this.label,[this.value='',this.options,this.required=true]);}
 // Wait for dismissal animations before starting another dialog or rebuilding the workspace.
 Future<T?> stableDialog<T>(BuildContext context, WidgetBuilder builder) async {
@@ -535,7 +538,8 @@ class TailorSettings extends StatefulWidget{
  final String shopName,currency,unit,accountName,email,role;
  final bool canEditShop;
  final Future<void> Function(String,String) onSaveShop;
- const TailorSettings({super.key,required this.shopName,required this.currency,required this.unit,required this.accountName,required this.email,required this.role,required this.canEditShop,required this.onSaveShop});
+ final bool local;
+ const TailorSettings({super.key,this.local=false,required this.shopName,required this.currency,required this.unit,required this.accountName,required this.email,required this.role,required this.canEditShop,required this.onSaveShop});
  @override State<TailorSettings> createState()=>_TailorSettingsState();
 }
 class _TailorSettingsState extends State<TailorSettings>{
@@ -573,15 +577,16 @@ class _TailorSettingsState extends State<TailorSettings>{
     const Padding(padding:EdgeInsets.all(12),child:Tr('Existing measurements keep their recorded units.')),
    ])),
    heading('Account'),
-   Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
+   Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.7.0-pilot'),const Tr('Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.7.6-pilot'),Tr(widget.local?_localNotice:'Your records are stored online.')]))),
   ]));
  }
 }
 
-class Workspace extends StatefulWidget{final SupabaseClient? client;final RowData member;final VoidCallback onSwitch;const Workspace({super.key,this.client,required this.member,required this.onSwitch});@override State<Workspace> createState()=>_WorkspaceState();}
+class Workspace extends StatefulWidget{final SupabaseClient? client;final RowData member;final VoidCallback onSwitch;final LocalShop? local;const Workspace({super.key,this.local,this.client,required this.member,required this.onSwitch});@override State<Workspace> createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
+ LocalShop? get local=>widget.local;
  SupabaseClient get api=>widget.client??Supabase.instance.client;
  int tab=0;bool busy=true;String? error;String search='';List<RowData> customers=[],employees=[],orders=[],payments=[];bool get desk=>defaultTargetPlatform==TargetPlatform.windows&&!worker;
  Map<String,RowData> jobs={};
@@ -589,6 +594,7 @@ class _WorkspaceState extends State<Workspace>{
  // Read only when Reports opens. A failed history read must not show false zeroes.
  Future<List<RowData>>? reportRows;
  Future<List<RowData>> loadReports() async {
+   if(local!=null)return attachReportHistory(orders,local!.items);
    final items=<RowData>[];
    const size=400;
    for(int offset=0;;offset+=size){
@@ -605,7 +611,20 @@ class _WorkspaceState extends State<Workspace>{
  RowData? jobFor(RowData order)=>order['simple']==true?jobs[order['id']]:null;
  String get shop=>widget.member['shop_id'] as String;String get role=>widget.member['role'] as String;bool get owner=>role=='owner';bool get worker=>role=='employee';RowData? loadedSettings;RowData get settings=>loadedSettings??Map<String,dynamic>.from(widget.member['shops'] as Map);String fmt(dynamic n)=>'${settings['currency']} ${money(n).toStringAsFixed(2)}';@override void initState(){super.initState();refresh();}
  Future<List<RowData>> fetch(String table)=>api.from(table).select().eq('shop_id',shop).then(rows);
- Future<void> refresh() async{reportRows=null;if(mounted)setState((){busy=true;error=null;});try{final latest=await api.from('shops').select('name,currency,unit').eq('id',shop).maybeSingle();if(latest!=null)loadedSettings=Map<String,dynamic>.from(latest);if(worker){orders=rows(await api.rpc('v03_worker_jobs',params:{'s':shop}));}else{customers=(await fetch('customers')).map((c)=>{...c,'name':c['full_name']}).toList();employees=await fetch('employees');orders=rows(await api.rpc('v03_orders',params:{'s':shop}));payments=owner?await fetch('payments'):[];
+ Future<void> refresh() async{reportRows=null;if(mounted)setState((){busy=true;error=null;});try{
+ final db=local;
+ if(db!=null){
+   loadedSettings=db.shop!;
+   customers=db.list('customers').map((c)=><String,dynamic>{...c,'name':c['full_name']}).toList();
+   employees=db.list('employees');
+   orders=db.list('orders');
+   payments=db.list('payments');
+   jobs=desktopJobs(db.items);
+   lastLoaded=DateTime.now();
+   if(mounted)setState(()=>busy=false);
+   return;
+ }
+ final latest=await api.from('shops').select('name,currency,unit').eq('id',shop).maybeSingle();if(latest!=null)loadedSettings=Map<String,dynamic>.from(latest);if(worker){orders=rows(await api.rpc('v03_worker_jobs',params:{'s':shop}));}else{customers=(await fetch('customers')).map((c)=>{...c,'name':c['full_name']}).toList();employees=await fetch('employees');orders=rows(await api.rpc('v03_orders',params:{'s':shop}));payments=owner?await fetch('payments'):[];
  if(desk){
    final items=rows(await api.from('order_items').select('order_id,jobs(id,state,stage,due_date,employee_id)').eq('shop_id',shop).eq('cancelled',false));
    jobs=desktopJobs(items);
@@ -617,11 +636,11 @@ class _WorkspaceState extends State<Workspace>{
  Future<void> openSettings() async {
  final selected=await Navigator.of(context).push<String>(MaterialPageRoute(builder:(_)=>TailorSettings(
   shopName:val(settings,'name'),currency:val(settings,'currency'),unit:val(settings,'unit'),
-  accountName:val(widget.member,'name'),email:api.auth.currentUser?.email??'',role:role,
+  accountName:val(widget.member,'name'),local:local!=null,email:local!=null?'':api.auth.currentUser?.email??'',role:role,
   canEditShop:owner,
   onSaveShop:(name,unit)async{
     if(!owner)throw StateError('Not authorized');
-    final updated=await api.from('shops').update({'name':name,'unit':unit}).eq('id',shop).select('name,currency,unit').single();
+    final updated=local!=null?local!.save('shop',{'name':name,'unit':unit},'local'):await api.from('shops').update({'name':name,'unit':unit}).eq('id',shop).select('name,currency,unit').single();
     if(mounted)setState(()=>loadedSettings=Map<String,dynamic>.from(updated));
   },
  )));
@@ -638,12 +657,12 @@ class _WorkspaceState extends State<Workspace>{
    if(d==null||!mounted||busy)return null;
    final fields={'full_name':d['name'],'phone':d['phone'],'notes':d['notes']};
    if(c!=null){
-     await action(()async{await api.from('customers').update(fields).eq('id',c['id']).eq('shop_id',shop);});
+     await action(()async{if(local!=null){local!.save('customers',fields,c['id']);return;}await api.from('customers').update(fields).eq('id',c['id']).eq('shop_id',shop);});
      return null;
    }
    try{
      setState(()=>busy=true);
-     final row=await api.from('customers').insert({'shop_id':shop,...fields}).select('id,full_name,phone,notes').single();
+     final row=local!=null?local!.save('customers',fields):await api.from('customers').insert({'shop_id':shop,...fields}).select('id,full_name,phone,notes').single();
      if(!mounted)return null;
      final created=<String,dynamic>{...row,'name':row['full_name']};
      setState((){
@@ -658,7 +677,7 @@ class _WorkspaceState extends State<Workspace>{
      return null;
    }
  }
- Future<List<RowData>> measurements(RowData c)=>api.rpc('v03_measurements',params:{'s':shop,'c':c['id']}).then(rows);
+ Future<List<RowData>> measurements(RowData c)=>local!=null?Future.value(local!.measurements(c['id'])):api.rpc('v03_measurements',params:{'s':shop,'c':c['id']}).then(rows);
  Future<void> addMeasure(RowData c,List<RowData> existing) async {
    final latest=existing.firstOrNull;
    await openFitting(c,(latest?['garment']??'Perahan Tunban').toString(),
@@ -669,7 +688,7 @@ class _WorkspaceState extends State<Workspace>{
    final route=MaterialPageRoute<RowData>(builder:(_)=>MeasurementStudio(
      customer:val(customer,'name'),unit:unit,garment:garment,notes:notes,old:values,
      onSave:(result)async{
-       final id=await api.rpc('v03_save_measurement',params:{'s':shop,'c':customer['id'],'g':result['garment'],'u':unit,'v':result['values'],'n':result['notes']});
+       final id=local!=null?local!.save('measurements',{...result,'customer_id':customer['id'],'unit':unit})['id']:await api.rpc('v03_save_measurement',params:{'s':shop,'c':customer['id'],'g':result['garment'],'u':unit,'v':result['values'],'n':result['notes']});
        return {...result,'id':id,'unit':unit,'created_at':DateTime.now().toIso8601String()};
      }));
    final result=await Navigator.of(context).push(route);
@@ -692,7 +711,7 @@ class _WorkspaceState extends State<Workspace>{
      if(choice=='measure')await addMeasure(c,records);
    } catch(e){if(mounted)showError(context,e);}
  }
- Future<void> employeeForm([RowData? e]) async{final d=await editFields(context,e==null?'Add employee':'Edit employee',[Field('name','Name',e?['name']??''),Field('phone','Phone',e?['phone']??'',null,false),Field('role_name','Role',e?['role_name']??'Tailor')]);if(d==null||!mounted)return;await action(()async{final r=d;if(e==null){await api.from('employees').insert({'shop_id':shop,...r});}else{await api.from('employees').update(r).eq('shop_id',shop).eq('id',e['id']);}});}
+ Future<void> employeeForm([RowData? e]) async{final d=await editFields(context,e==null?'Add employee':'Edit employee',[Field('name','Name',e?['name']??''),Field('phone','Phone',e?['phone']??'',null,false),Field('role_name','Role',e?['role_name']??'Tailor')]);if(d==null||!mounted)return;await action(()async{final r=d;if(local!=null){local!.save('employees',r,e?['id']);return;}if(e==null){await api.from('employees').insert({'shop_id':shop,...r});}else{await api.from('employees').update(r).eq('shop_id',shop).eq('id',e['id']);}});}
  Future<void> invite(RowData e) async{try{final token=await api.rpc('create_invite',params:{'emp':e['id']});if(!mounted)return;await stableDialog<void>(context,(ctx)=>AlertDialog(title:const Tr('Invitation · valid 24 hours'),content:SelectableText('$token'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Tr('Close'))]));}catch(e){if(mounted)showError(context,e);}}
  Future<RowData?> pick(String title,List<RowData> list,String Function(RowData) label) =>stableDialog<RowData>(context,(ctx)=>SimpleDialog(title:Tr(title),children:[for(final r in list)SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,r),child:Tr(label(r))),if(list.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Tr('No records available'))]));
  Future<void> orderForm() async {
@@ -713,6 +732,7 @@ class _WorkspaceState extends State<Workspace>{
    onMeasure:(g,u,n,v)=>openFitting(c,g,u,n,v),defaultUnit:val(settings,'unit'),
    employees:employees.where((e)=>e['active']==true).toList(),
    onSave:(payload)async{
+     if(local!=null){local!.createOrder(requestId,c['id'],payload);return;}
      await api.rpc('v03_create_order',params:{'s':shop,'c':c['id'],...payload,'request_id':requestId});
    }));
  final d=await Navigator.of(context).push(route);
@@ -732,8 +752,8 @@ class _WorkspaceState extends State<Workspace>{
    await deskAction(o,choice);
    return;
  }
- if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final amount=parseOrderAmount(d['amount']??'');if(amount==null||amount<=0||amount>remaining(o)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter an amount above zero up to the balance.')));return;}final id=const Uuid().v4();await action(()async{await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':amount,'m':d['method'],'request_id':id});});}}else if(choice=='complete'){
-   await action(()async{await api.rpc('simple_complete',params:{'s':shop,'o':o['id']});});
+ if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final amount=parseOrderAmount(d['amount']??'');if(amount==null||amount<=0||amount>remaining(o)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter an amount above zero up to the balance.')));return;}final id=const Uuid().v4();await action(()async{if(local!=null){local!.payment(id,o['id'],amount,d['method']!);return;}await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':amount,'m':d['method'],'request_id':id});});}}else if(choice=='complete'){
+   await action(()async{if(local!=null){local!.change(o['id'],'complete');return;}await api.rpc('simple_complete',params:{'s':shop,'o':o['id']});});
  }else if(choice=='contact'){
    final phone=find(customers,o['customer_id'])?['phone']?.toString().trim()??'';
    final contacted=await stableDialog<bool>(context,(ctx)=>AlertDialog(
@@ -746,9 +766,9 @@ class _WorkspaceState extends State<Workspace>{
      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Tr('Cancel')),
        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Tr('Customer notified'))],
    ));
-   if(contacted==true&&mounted)await action(()async{await api.rpc('v03_contact',params:{'s':shop,'o':o['id']});});
+   if(contacted==true&&mounted)await action(()async{if(local!=null){local!.change(o['id'],'contact');return;}await api.rpc('v03_contact',params:{'s':shop,'o':o['id']});});
  }else if(choice=='deliver'){
-   await action(()async{await api.rpc('v03_advance',params:{'s':shop,'o':o['id'],'n':'Delivered'});});
+   await action(()async{if(local!=null){local!.change(o['id'],'deliver');return;}await api.rpc('v03_advance',params:{'s':shop,'o':o['id'],'n':'Delivered'});});
  }
  }
 
@@ -883,7 +903,7 @@ class _WorkspaceState extends State<Workspace>{
      for(final o in orders.reversed.take(3))orderTile(o),
    ]);
  }
- @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,backgroundColor:desk?(Theme.of(context).brightness==Brightness.dark?const Color(0xff17232e):Colors.white):null,foregroundColor:desk?Theme.of(context).colorScheme.onSurface:null,surfaceTintColor:desk?Colors.transparent:null,shape:desk?Border(bottom:BorderSide(color:Theme.of(context).brightness==Brightness.dark?const Color(0xff2c3c49):const Color(0xffe0e6eb))):null,titleSpacing:desk?22:null,title:Row(children:[if(desk) const DotBrandLogo(product:'Tailor',width:137,height:37) else const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text(desk && MediaQuery.sizeOf(context).width>=960 ? tr(context,['Work desk','Orders','Customers','Team','Reports'][tab]) : '${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:desk?Theme.of(context).colorScheme.onSurface:Colors.white)))]),actions:[IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>const [PopupMenuItem(value:'switch',child:Tr('Switch shop')),PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):desk?desktopBody():RefreshIndicator(onRefresh:refresh,child:tab==2&&!worker
+ @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,backgroundColor:desk?(Theme.of(context).brightness==Brightness.dark?const Color(0xff17232e):Colors.white):null,foregroundColor:desk?Theme.of(context).colorScheme.onSurface:null,surfaceTintColor:desk?Colors.transparent:null,shape:desk?Border(bottom:BorderSide(color:Theme.of(context).brightness==Brightness.dark?const Color(0xff2c3c49):const Color(0xffe0e6eb))):null,titleSpacing:desk?22:null,title:Row(children:[if(desk) const DotBrandLogo(product:'Tailor',width:137,height:37) else const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text(desk && MediaQuery.sizeOf(context).width>=960 ? tr(context,['Work desk','Orders','Customers','Team','Reports'][tab]) : '${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:desk?Theme.of(context).colorScheme.onSurface:Colors.white)))]),actions:[if(local!=null)Tooltip(message:tr(context,_localNotice),child:Chip(avatar:const Icon(Icons.computer,size:16),label:const Tr('This PC only'))),IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>[const PopupMenuItem(value:'switch',child:Tr('Switch shop')),if(local==null)...const [PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))]])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):desk?desktopBody():RefreshIndicator(onRefresh:refresh,child:tab==2&&!worker
    ?CustomerDirectory(customers:customers,orders:orders,onOpen:customerDetail,
      onOrder:owner?startCustomerOrder:null)
    :ListView(key:ValueKey(tab),physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(18,18,18,100),children:[Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),child:content()))])),floatingActionButton:desk||busy||worker||tab==0||tab==4||(!owner&&tab!=2)?null:FloatingActionButton.extended(onPressed:tab==2?()=>customerForm():tab==3?()=>employeeForm():orderForm,icon:const Icon(Icons.add),label:Tr(tab==2?'New customer':tab==3?'Employee':'Order')),bottomNavigationBar:worker||desk?null:NavigationBar(selectedIndex:tab,onDestinationSelected:goTo,labelBehavior:NavigationDestinationLabelBehavior.alwaysShow,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr(context,'Home')),NavigationDestination(icon:const Icon(Icons.list_alt),label:tr(context,'Orders')),NavigationDestination(icon:const Icon(Icons.people_outline),label:tr(context,'Customers')),NavigationDestination(icon:const Icon(Icons.badge_outlined),label:tr(context,'Team')),NavigationDestination(icon:const Icon(Icons.bar_chart),label:tr(context,'Reports'))]));}
