@@ -29,7 +29,10 @@ class LocalShop {
   final String path;
   int changes = 0;
   bool get closed => _db == nullptr;
-  LocalShop(this.path) {
+  final String? cloud;
+  final String? account;
+  bool get hybrid => cloud != null;
+  LocalShop(this.path, {this.cloud, this.account}) {
     try {
       using((a) {
         final out = a<Pointer<Void>>();
@@ -85,7 +88,7 @@ class LocalShop {
   static String _quote(String s) => "'" + s.replaceAll("'", "''") + "'";
   static String get _now => DateTime.now().toUtc().toIso8601String();
   void _put(String kind, RecordMap row) {
-    if (kind != 'monitor') changes++;
+    if (kind != 'monitor' && kind != 'outbox') changes++;
     final id = row['id'] as String;
     _sql(
         'INSERT OR REPLACE INTO records VALUES(${_quote(kind)},${_quote(id)},${_quote(jsonEncode(row))})');
@@ -115,7 +118,8 @@ class LocalShop {
     if (_sql('PRAGMA quick_check').single != 'ok')
       throw StateError('Database check failed');
     final kinds = _sql('SELECT DISTINCT kind FROM records');
-    if (kinds.any((k) => k != 'monitor' && !tables.contains(k)))
+    if (kinds
+        .any((k) => k != 'monitor' && k != 'outbox' && !tables.contains(k)))
       throw StateError('Unsupported data');
     return {for (final k in tables) k: list(k)};
   }
@@ -149,14 +153,73 @@ class LocalShop {
     for (final r in data['orders']) {
       if (!ids['jobs']!.contains(r['id']) ||
           r['price'] is! num ||
-          r['number'] is! int ||
+          (r['number'] is! int &&
+              !RegExp(r'^L-[A-F0-9]{8}$').hasMatch(r['number'].toString())) ||
           r['employee_id'] != null &&
               !ids['employees']!.contains(r['employee_id']))
         throw const FormatException();
     }
   }
 
+  List<RecordMap> get pending => list('outbox').reversed.toList();
+
+  void _enqueue(String kind, String target, RecordMap data,
+      [RecordMap? before]) {
+    if (!hybrid) return;
+    _put('outbox', {
+      'id': const Uuid().v4(),
+      'kind': kind,
+      'target': target,
+      'data': data,
+      'before': before
+    });
+  }
+
+  bool exchanging = false;
+  Future<bool> exchange(Future<RecordMap> Function(RecordMap) send,
+      {bool Function()? canInstall}) async {
+    if (!hybrid || exchanging || closed) return false;
+    exchanging = true;
+    try {
+      final revision = changes;
+      final queue = pending;
+      final data =
+          await send({'s': cloud, 'actor_id': account, 'edits': queue});
+      if (closed || changes != revision || canInstall?.call() == false)
+        return false;
+      final settings = data['shop'].single;
+      if (settings['cloud'] != cloud || settings['account'] != account)
+        throw StateError('Wrong shop');
+      final grouped = <String, List<dynamic>>{};
+      for (final item in data.remove('items') as List) {
+        (grouped[item['order_id']] ??= []).addAll(item['jobs']);
+      }
+      data['jobs'] = [
+        for (final o in data['orders'])
+          if (o['simple'] == true)
+            <String, dynamic>{...grouped[o['id']]!.single as Map, 'id': o['id']}
+          else
+            <String, dynamic>{'id': o['id'], 'group': grouped[o['id']] ?? []}
+      ];
+      validate(data);
+      final current = snapshot();
+      if (queue.isNotEmpty ||
+          jsonEncode(current) !=
+              jsonEncode({for (final k in tables) k: data[k]})) {
+        _replace(data);
+      }
+      return true;
+    } finally {
+      exchanging = false;
+    }
+  }
+
   void replaceFromSnapshot(RecordMap data) {
+    if (hybrid) throw StateError('Restore only into an independent shop');
+    _replace(data);
+  }
+
+  void _replace(RecordMap data) {
     validate(data);
     if (list('monitor').firstOrNull?['owner'] != null)
       throw StateError('Sharing active');
@@ -194,7 +257,11 @@ class LocalShop {
       ...fields,
       'id': id ?? const Uuid().v4()
     };
-    _put(kind, row);
+    final old = id == null ? null : _get(kind, id);
+    _transaction(() {
+      _put(kind, row);
+      _enqueue(kind, kind == 'shop' ? cloud ?? 'local' : row['id'], row, old);
+    });
     return row;
   }
 
@@ -203,7 +270,7 @@ class LocalShop {
   List<RecordMap> get items => list('jobs')
       .map((j) => <String, dynamic>{
             'order_id': j['id'],
-            'jobs': [j]
+            'jobs': j['group'] ?? [j]
           })
       .toList();
 
@@ -222,7 +289,7 @@ class LocalShop {
             1;
         _put('orders', {
           'id': id,
-          'number': number,
+          'number': hybrid ? 'L-${id.substring(0, 8).toUpperCase()}' : number,
           'simple': true,
           'created_at': _now,
           'customer_id': customer,
@@ -239,13 +306,21 @@ class LocalShop {
         _put('jobs', {
           'id': id,
           'state': assigned ? 'assigned' : 'new',
-          'stage': assigned ? 'stitching' : 'whole',
+          'stage': hybrid
+              ? 'whole'
+              : assigned
+                  ? 'stitching'
+                  : 'whole',
           'employee_id': p['e'],
-          'due_date': assigned ? p['d'] : null
+          'due_date': assigned || hybrid ? p['d'] : null
         });
-        if ((p['a'] as num) > 0) payment(id, id, p['a'], 'Cash');
+        if ((p['a'] as num) > 0) _payment(id, id, p['a'], 'Cash', false);
+        _enqueue('order', id, {'customer': customer, ...p});
       });
-  void payment(String request, String id, num amount, String method) {
+  void payment(String request, String id, num amount, String method) =>
+      _transaction(() => _payment(request, id, amount, method, true));
+  void _payment(
+      String request, String id, num amount, String method, bool queue) {
     if (_get('payments', request) != null) return;
     final price = _get('orders', id)!['price'] as num;
     final paid = list('payments')
@@ -253,6 +328,13 @@ class LocalShop {
         .fold<int>(0, (s, p) => s + ((p['amount'] as num) * 100).round());
     if (amount <= 0 || paid + (amount * 100).round() > (price * 100).round())
       throw StateError('Invalid payment');
+    if (queue)
+      _enqueue('pay', id, {
+        'request': request,
+        'amount': amount,
+        'method': method,
+        'balance': ((price * 100).round() - paid) / 100
+      });
     _put('payments', {
       'id': request,
       'order_id': id,
@@ -265,7 +347,16 @@ class LocalShop {
   void change(String id, String action, [RecordMap patch = const {}]) =>
       _transaction(() {
         final o = _get('orders', id)!, j = _get('jobs', id)!;
-        if (['New', 'Assigned'].contains(o['status'])) {
+        _enqueue(action, id, patch, j);
+        if ([
+          'New',
+          'Assigned',
+          'Cutting',
+          'Stitching',
+          'Trouser stitching',
+          'Finishing',
+          'Quality check'
+        ].contains(o['status'])) {
           if (action == 'complete') {
             o['status'] = 'Ready';
             j['state'] = 'approved';

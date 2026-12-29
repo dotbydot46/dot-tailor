@@ -255,11 +255,15 @@ class _BackupPageState extends State<BackupPage> {
                           children: [
                             Tr('Backup history',
                                 style: Theme.of(context).textTheme.titleMedium),
-                            TextButton.icon(
-                                icon: const Icon(Icons.file_open_outlined),
-                                onPressed:
-                                    working ? null : () => run(importFile),
-                                label: const Tr('Open backup file'))
+                            if (vault.db.hybrid)
+                              const Tr(
+                                  'Restore a copy in the separate local shop to protect cloud records.')
+                            else
+                              TextButton.icon(
+                                  icon: const Icon(Icons.file_open_outlined),
+                                  onPressed:
+                                      working ? null : () => run(importFile),
+                                  label: const Tr('Open backup file'))
                           ]),
                       for (final f in files)
                         Card(
@@ -272,11 +276,13 @@ class _BackupPageState extends State<BackupPage> {
                                     : f.path.endsWith('safety.dtbackup')
                                         ? 'Safety copy'
                                         : 'Manual'),
-                                trailing: TextButton(
-                                    onPressed: working
-                                        ? null
-                                        : () => run(() => preview(f)),
-                                    child: const Tr('Restore backup'))))
+                                trailing: vault.db.hybrid
+                                    ? null
+                                    : TextButton(
+                                        onPressed: working
+                                            ? null
+                                            : () => run(() => preview(f)),
+                                        child: const Tr('Restore backup'))))
                     ])))));
   }
 }

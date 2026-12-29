@@ -150,6 +150,7 @@ extension _Desktop on _WorkspaceState {
       if (home) return active(o);
       final text = [
         o['number'],
+        if(hybrid)'L-${val(o,'id').split('-').first.toUpperCase()}',
         customerName(o),
         employeeName(o),
         val(o, 'garment'),

@@ -2,6 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Enable offline access':['بې انټرنېټه کار فعال کړئ','فعال کردن دسترسی آفلاین'],
+ 'Save this shop on this Windows account. Use a trusted PC. Changes will sync when connected.':['دا دوکان په دې وینډوز حساب کې ساتل کېږي. باوري کمپیوټر وکاروئ. بدلونونه له انټرنېټ سره د نښلېدو پر مهال لېږل کېږي.','این دکان در این حساب ویندوز ذخیره می‌شود. از کمپیوتر مطمئن استفاده کنید. تغییرات پس از اتصال همگام می‌شود.'],
+ 'Could not download the shop. Check your connection and try again.':['د دوکان معلومات ترلاسه نه شول. انټرنېټ وګورئ او بیا هڅه وکړئ.','اطلاعات دکان دریافت نشد. اتصال را بررسی کنید و دوباره تلاش کنید.'],
+ 'Offline access enabled':['بې انټرنېټه کار فعال دی','دسترسی آفلاین فعال است'],
+ 'A cloud record changed. Your edits are saved on this PC. Back up before resolving.':['انلاین معلومات بدل شوي. ستاسو بدلونونه په دې کمپیوټر کې خوندي دي. لومړی بیک اپ واخلئ.','اطلاعات آنلاین تغییر کرده است. تغییرات شما در کمپیوتر محفوظ است. نخست نسخه پشتیبان بگیرید.'],
+ 'Use this shop on your phone. Temporary L- numbers change after sync.':['په موبایل کې همدا دوکان پرانیزئ. موقتي L- شمېرې د همغږۍ وروسته بدلېږي.','همین دکان را در موبایل باز کنید. شماره‌های موقت L- پس از همگام‌سازی تغییر می‌کنند.'],
+ 'Restore a copy in the separate local shop to protect cloud records.':['د انلاین معلوماتو د ساتلو لپاره کاپي په جلا ځايي دوکان کې بېرته راوګرځوئ.','برای محافظت از اطلاعات آنلاین، نسخه را در دکان محلی جداگانه بازیابی کنید.'],
  'Backup & recovery':['بیک اپ او بېرته راګرځول','پشتیبان‌گیری و بازیابی'],
  'Encrypted local backups':['خوندي کوډ شوې ځایي کاپۍ','نسخه‌های محلی رمزگذاری‌شده'],
  'On opening and every 15 minutes after changes while the shop is open.':['د دوکان په پرانیستلو او د بدلون په صورت کې هرې ۱۵ دقیقې وروسته.','هنگام باز شدن دکان و هر ۱۵ دقیقه در صورت تغییر، تا وقتی دکان باز است.'],
