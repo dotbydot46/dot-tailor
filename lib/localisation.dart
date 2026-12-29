@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Open the confirmation email on this PC.':['د تایید برېښنالیک په همدې کمپیوټر کې پرانیزئ.','ایمیل تأیید را در همین کمپیوتر باز کنید.'],
+ 'Open the password reset email on this PC.':['د پټنوم بدلولو برېښنالیک په همدې کمپیوټر کې پرانیزئ.','ایمیل تغییر رمز را در همین کمپیوتر باز کنید.'],
  'Shop operator':['د دوکان چلوونکی','گرداننده دکان'],
  'Mark cutting complete':['پرېکول بشپړ شول','برش تکمیل شد'],
  'Awaiting worker':['خیاط ته د سپارلو په تمه','در انتظار واگذاری'],

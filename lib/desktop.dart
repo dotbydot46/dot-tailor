@@ -94,7 +94,8 @@ extension _Desktop on _WorkspaceState {
     }
     await action(() async {
       // Compare the previous state and assignee, then change the job in one write.
-      var query = api
+      var query = this
+          .api
           .from('jobs')
           .update(patch)
           .eq('shop_id', shop)
@@ -137,6 +138,14 @@ extension _Desktop on _WorkspaceState {
               ? workerLate(o, job, today)
               : orderFilter == 'All' || deskStage(o, job) == orderFilter);
     }).toList();
+    if (home) {
+      list.sort((a, b) {
+        final date = val(a, 'due_date').compareTo(val(b, 'due_date'));
+        return date != 0
+            ? date
+            : money(a['number']).compareTo(money(b['number']));
+      });
+    }
     void select(String status) => filterDesk(status);
     Widget board() => ListView(
             key: ValueKey(tab),
@@ -249,12 +258,14 @@ extension _Desktop on _WorkspaceState {
                 searchBox('Search orders'),
                 const SizedBox(height: 10),
                 Wrap(spacing: 6, runSpacing: 4, children: [
-                  for (final key in const [
+                  for (final key in [
                     'All',
                     'New',
-                    'Awaiting worker',
-                    'With worker',
-                    'Worker overdue',
+                    if (staffed) ...[
+                      'Awaiting worker',
+                      'With worker',
+                      'Worker overdue'
+                    ],
                     'Completed',
                     'Awaiting collection',
                     'Delivered',

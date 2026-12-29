@@ -226,7 +226,7 @@ class _LoginState extends State<Login> {
    switch(requested){
     case AuthStep.register:
      final result=await api.auth.signUp(email:address,password:secret,emailRedirectTo:confirmRedirect,data:{'display_name':name.text.trim()});
-     if(result.session==null&&mounted){setState((){lastSent=DateTime.now();step=AuthStep.confirm;password.clear();notice='Open the confirmation link on this Android phone, then return to sign in.';});}
+     if(result.session==null&&mounted){setState((){lastSent=DateTime.now();step=AuthStep.confirm;password.clear();notice=defaultTargetPlatform==TargetPlatform.windows?'Open the confirmation email on this PC.':'Open the confirmation link on this Android phone, then return to sign in.';});}
      break;
     case AuthStep.login:
      await api.auth.signInWithPassword(email:address,password:secret);
@@ -300,7 +300,7 @@ class _LoginState extends State<Login> {
         const SizedBox(height:14),
         Tr(title,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w700)),
         const SizedBox(height:8),
-        Tr(step==AuthStep.confirm?'Open the confirmation link in your email.':step==AuthStep.recoveryLink?'Open the reset link on this Android phone to choose a new password.':reset?'Choose a new password.':step==AuthStep.login?'Sign in to your account':'Your tailoring business, organised.',
+        Tr(step==AuthStep.confirm?'Open the confirmation link in your email.':step==AuthStep.recoveryLink?(defaultTargetPlatform==TargetPlatform.windows?'Open the password reset email on this PC.':'Open the reset link on this Android phone to choose a new password.'):reset?'Choose a new password.':step==AuthStep.login?'Sign in to your account':'Your tailoring business, organised.',
           textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height:24),
    if(register)...[TextField(controller:name,enabled:!busy,textCapitalization:TextCapitalization.words,decoration:InputDecoration(labelText:tr(context,'Your name'),prefixIcon:const Icon(Icons.person_outline))),const SizedBox(height:12)],
@@ -485,7 +485,8 @@ class _ProductionCardState extends State<ProductionCard>{
  final unit=(snap?['unit']??'').toString();
  final keys=<String>[for(final i in quickMeasurements)if(values.containsKey(tailorFields[i][0]))tailorFields[i][0],for(final k in values.keys)if(!quickMeasurements.any((i)=>tailorFields[i][0]==k))k];
  final savedDesign=StyleNote.decode(val(o,'notes'));final design=StyleNote(savedDesign.notes,Map<String,String>.of(savedDesign.preferences)..remove('card_pattern'));final c=Theme.of(context).colorScheme;
- final primary=const ['cut','complete','contact','deliver','next'].where(widget.actions.containsKey).firstOrNull;
+ final desktop=defaultTargetPlatform==TargetPlatform.windows&&widget.actions.containsKey('sheet');
+ final primary=[ 'cut',if(desktop&&o['employee_id']==null)'assign','complete','contact','deliver','next'].where(widget.actions.containsKey).firstOrNull;
  return Scaffold(appBar:AppBar(title:Text(local('Production card','د ګنډلو کارت','کارت خیاطی')),actions:const [LanguageMenu()]),
  body:ListView(padding:const EdgeInsets.fromLTRB(16,12,16,24),children:[
  Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -519,8 +520,13 @@ class _ProductionCardState extends State<ProductionCard>{
  
  for(var i=0;i<inspection.length;i++)CheckboxListTile(contentPadding:EdgeInsets.zero,value:checked.contains(i),title:Text(inspection[i][language]),onChanged:(v)=>setState((){if(v==true){checked.add(i);}else{checked.remove(i);}})),
  ]))),
- for(final key in widget.actions.keys.where((k)=>k!=primary))Padding(padding:const EdgeInsets.only(top:8),child:OutlinedButton(onPressed:closing?null:()=>choose(key),child:Text(actionLabel(key)))),
- ]),bottomNavigationBar:primary==null?null:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:closing||(approving&&checked.length!=inspection.length)?null:()=>choose(primary),child:Text(actionLabel(primary))))));
+ if(!desktop)for(final key in widget.actions.keys.where((k)=>k!=primary))Padding(padding:const EdgeInsets.only(top:8),child:OutlinedButton(onPressed:closing?null:()=>choose(key),child:Text(actionLabel(key)))),
+ ]),bottomNavigationBar:desktop?SafeArea(child:Material(color:c.surfaceContainerLow,child:Padding(
+ padding:const EdgeInsets.all(14),child:Wrap(alignment:WrapAlignment.end,spacing:10,runSpacing:8,children:[
+ for(final k in widget.actions.keys.where((k)=>k!=primary))
+ OutlinedButton.icon(icon:Icon(['sheet','receipt'].contains(k)?Icons.print_outlined:Icons.arrow_forward_rounded),onPressed:closing?null:()=>choose(k),label:Text(actionLabel(k))),
+ if(primary!=null)FilledButton(onPressed:closing?null:()=>choose(primary),child:Text(actionLabel(primary))),
+ ])))):primary==null?null:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:FilledButton(onPressed:closing||(approving&&checked.length!=inspection.length)?null:()=>choose(primary),child:Text(actionLabel(primary))))));
  }
 }
 

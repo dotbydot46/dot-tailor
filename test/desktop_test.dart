@@ -1,0 +1,192 @@
+import 'dart:convert';
+import 'package:dot_tailor/main.dart';
+import 'package:dot_tailor/garment_preferences.dart';
+import 'package:dot_tailor/localisation.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'customer_handoff_test.dart' show LocalJson;
+
+void main() {
+  final order = <String, dynamic>{
+    'id': 'o',
+    'simple': true,
+    'status': 'New',
+    'customer_id': 'c',
+    'number': 27,
+    'price': 950,
+    'quantity': 2,
+    'garment': 'Perahan Tunban',
+    'due_date': orderDay(5),
+    'snapshot': {
+      'values': {'qad': 12.5},
+      'unit': 'in'
+    },
+    'notes': const StyleNote('Check <length>', {'hem': 'round'}).encode()
+  };
+  final job = <String, dynamic>{
+    'id': 'j',
+    'stage': 'whole',
+    'state': 'new',
+    'due_date': orderDay(5)
+  };
+  test('Shop without staff can finish a single job directly', () {
+    final actions = shopActions(order,
+        worker: false, owner: true, canAssign: false, unpaid: true);
+    desktopControls(order, job, actions, true);
+    expect(actions.keys, containsAll(['complete', 'receipt', 'sheet', 'pay']));
+    expect(actions.keys, isNot(contains('cut')));
+    expect(actions.keys, isNot(contains('assign')));
+  });
+  test('Separate worker date and collection date, no late flag after return',
+      () {
+    final j = {
+      ...job,
+      'employee_id': 'e',
+      'state': 'assigned',
+      'due_date': orderDay(-1)
+    };
+    expect(workerLate(order, j, dateNow()), isTrue);
+    expect(workerLate({...order, 'status': 'Ready'}, j, dateNow()), isFalse);
+    expect(
+        desktopJobs([
+          {
+            'order_id': 'o',
+            'jobs': [job, j]
+          }
+        ]),
+        isEmpty);
+    final controls = <String, String>{};
+    desktopControls(order, job, controls, false);
+    expect(controls.containsKey('receipt'), isFalse);
+  });
+  test('Receipt excludes designs and work sheet excludes identity and pricing',
+      () async {
+    Future<String> html(bool receipt) => orderPrintHtml(
+        order: order,
+        shopName: 'Studio <A>',
+        lang: 'en',
+        workerName: 'Taylor',
+        deadline: orderDay(2),
+        receipt: receipt,
+        customer: 'CustomerXYZ',
+        currency: 'AFN',
+        paid: 200);
+    final receipt = await html(true);
+    expect(receipt, contains('AFN 750.00'));
+    expect(receipt, contains('CustomerXYZ'));
+    expect(receipt, isNot(contains('Check &lt;length&gt;')));
+    final sheet = await html(false);
+    expect(sheet, contains('Studio &lt;A&gt;'));
+    expect(sheet, contains('Check &lt;length&gt;'));
+    expect(sheet, contains('12½'));
+    expect(sheet, contains('data:image/png'));
+    expect(sheet, isNot(contains('AFN')));
+    expect(sheet, isNot(contains('CustomerXYZ')));
+  });
+  for (final lang in ['en', 'ps', 'fa']) {
+    testWidgets('Windows $lang shop work desk and cutting handoff', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+      });
+      await t.binding.setSurfaceSize(Size(lang == 'fa' ? 940 : 1280, 800));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final current = {...job};
+      final client = SupabaseClient('https://example.invalid', 'test',
+          isolate: LocalJson(), httpClient: MockClient((request) async {
+        final endpoint = request.url.pathSegments.last;
+        dynamic result = [];
+        if (endpoint == 'shops')
+          result = [
+            {'name': 'Sample Studio', 'currency': 'AFN', 'unit': 'in'}
+          ];
+        if (endpoint == 'employees')
+          result = [
+            {'id': 'e', 'name': 'Test tailor', 'active': true}
+          ];
+        if (endpoint == 'customers')
+          result = [
+            {'id': 'c', 'full_name': 'Demo customer'}
+          ];
+        if (endpoint == 'v03_orders')
+          result = [
+            {
+              ...order,
+              if (current['employee_id'] != null) ...{
+                'employee_id': 'e',
+                'status': 'Assigned'
+              }
+            }
+          ];
+        if (endpoint == 'order_items')
+          result = [
+            {
+              'order_id': 'o',
+              'jobs': [current]
+            }
+          ];
+        if (endpoint == 'jobs') {
+          expect(request.method, 'PATCH');
+          expect(request.url.queryParameters['shop_id'], 'eq.s');
+          current.addAll(jsonDecode(request.body));
+          result = {'id': 'j'};
+        }
+        return http.Response(jsonEncode(result), 200,
+            request: request, headers: {'content-type': 'application/json'});
+      }));
+      addTearDown(client.dispose);
+      await t.pumpWidget(LanguageScope(
+          language: lang,
+          child: MaterialApp(
+              theme: dotTheme(Brightness.light, rtl: lang != 'en'),
+              builder: (_, child) => Directionality(
+                  textDirection:
+                      lang == 'en' ? TextDirection.ltr : TextDirection.rtl,
+                  child: child!),
+              home: Workspace(member: const {
+                'role': 'owner',
+                'shop_id': 's',
+                'shops': {'name': 'Sample Studio'}
+              }, client: client, onSwitch: () {}))));
+      await t.pumpAndSettle();
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.textContaining('Demo customer'), findsOneWidget);
+      await t.tap(find.textContaining('Demo customer'));
+      await t.pumpAndSettle();
+      await t.tap(find.text(translate(lang, 'Mark cutting complete')));
+      await t.pumpAndSettle();
+      expect(current['stage'], 'stitching');
+      expect(find.text(translate(lang, 'Awaiting worker')), findsNWidgets(2));
+      if (lang == 'en') {
+        await t.tap(find.textContaining('Demo customer'));
+        await t.pumpAndSettle();
+        await t.ensureVisible(find.text('Assign'));
+        await t.tap(find.text('Assign'));
+        await t.pumpAndSettle();
+        await t.tap(find.byType(DropdownButtonFormField<String>));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Test tailor').last);
+        await t.pumpAndSettle();
+        await t.tap(find.widgetWithText(FilledButton, 'Assign'));
+        await t.pumpAndSettle();
+        expect(current['employee_id'], 'e');
+        expect(current['due_date'], orderDay(2));
+        expect(find.text(orderDay(5)), findsOneWidget);
+      }
+      expect(t.takeException(), isNull);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+}
+
+String orderDay(int days) {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day + days)
+      .toIso8601String()
+      .split('T')
+      .first;
+}
