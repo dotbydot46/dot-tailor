@@ -331,7 +331,16 @@ class _StudioState extends State<MeasurementStudio> {
         child: Row(children: [
           SizedBox.square(
               dimension: MediaQuery.sizeOf(context).width < 350 ? 90 : 118,
-              child: CustomPaint(painter: GarmentPainter(trousers, selected))),
+              child: RepaintBoundary(
+                  child: TweenAnimationBuilder<double>(
+                      key: ValueKey('guide-$selected'),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 320),
+                      curve: Curves.easeOutCubic,
+                      tween: Tween(begin: 0.0, end: 1.0),
+                      builder: (_, v, __) => CustomPaint(
+                          painter: GarmentPainter(trousers, selected, v))))),
           const SizedBox(width: 12),
           Expanded(
               child: AnimatedSwitcher(
@@ -503,7 +512,8 @@ class _StudioState extends State<MeasurementStudio> {
 class GarmentPainter extends CustomPainter {
   final bool trousers;
   final int selected;
-  GarmentPainter(this.trousers, this.selected);
+  final double progress;
+  GarmentPainter(this.trousers, this.selected, [this.progress = 1]);
   @override
   void paint(Canvas canvas, Size size) {
     final scale = (size.width / 300).clamp(0.0, size.height / 290).toDouble();
@@ -543,7 +553,23 @@ class GarmentPainter extends CustomPainter {
       p.lineTo(v[0].toDouble(), v[1].toDouble());
     }
     p.close();
-    canvas.drawPath(p, Paint()..color = const Color(0xffeaf5f2));
+    canvas.drawShadow(p, const Color(0xff001827), 6, false);
+    canvas.drawPath(
+        p,
+        Paint()
+          ..shader = const LinearGradient(colors: [
+            Color(0xffa4d3cc),
+            Color(0xfff6fffe),
+            Color(0xffd9eee9),
+            Color(0xffffffff),
+            Color(0xffb4dcd5)
+          ], stops: [
+            0,
+            .32,
+            .5,
+            .68,
+            1
+          ]).createShader(p.getBounds()));
     canvas.drawPath(
         p,
         Paint()
@@ -572,7 +598,9 @@ class GarmentPainter extends CustomPainter {
       canvas.drawRect(const Rect.fromLTWH(163, 86, 28, 32),
           seam..style = PaintingStyle.stroke);
     }
-    final g = guides[selected], a = Offset(g[0], g[1]), b = Offset(g[2], g[3]);
+    final g = guides[selected],
+        a = Offset(g[0], g[1]),
+        b = Offset.lerp(a, Offset(g[2], g[3]), progress)!;
     for (final outer in [true, false]) {
       final pen = Paint()
         ..color = outer ? const Color(0xff553711) : const Color(0xffffc452)
@@ -586,5 +614,7 @@ class GarmentPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(GarmentPainter oldDelegate) =>
-      oldDelegate.selected != selected || oldDelegate.trousers != trousers;
+      oldDelegate.progress != progress ||
+      oldDelegate.selected != selected ||
+      oldDelegate.trousers != trousers;
 }

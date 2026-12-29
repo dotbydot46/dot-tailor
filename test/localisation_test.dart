@@ -26,6 +26,10 @@ void main(){
    FocusManager.instance.primaryFocus?.unfocus();
    await tester.pumpAndSettle();
    for(final lang in ['fa','en','ps']){
+    final menu=find.byKey(const ValueKey('login-language-menu'));
+    expect(tester.getCenter(menu).dx,greaterThan(300));
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(ValueKey('login-language-$lang')));
     await tester.pumpAndSettle();
     expect(appLanguage.value,lang);

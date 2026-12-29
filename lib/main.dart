@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'brand_logo.dart';
+import 'login_visual.dart';
 import 'measurement_studio.dart';
 import 'garment_preferences.dart';
 import 'localisation.dart';
@@ -281,14 +282,17 @@ class _LoginState extends State<Login> {
    child:LayoutBuilder(builder:(context,viewport)=>SingleChildScrollView(
     keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
     child:ConstrainedBox(constraints:BoxConstraints(minHeight:viewport.maxHeight),
-     child:Padding(padding:const EdgeInsets.fromLTRB(24,20,24,20),
+     child:Padding(padding:const EdgeInsets.fromLTRB(22,12,22,16),
       child:IntrinsicHeight(child:AutofillGroup(child:Column(
        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        const Center(child:DotTailorLogo(key:ValueKey('login-brand'))),
-        const SizedBox(height:20),
-        const _LoginLanguages(),
-        const SizedBox(height:28),
-        Tr(title,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineMedium),
+        const Directionality(textDirection:TextDirection.ltr,child:Row(children:[
+         Expanded(child:Align(alignment:Alignment.centerLeft,child:FittedBox(fit:BoxFit.scaleDown,child:DotTailorLogo(key:ValueKey('login-brand'))))),
+         SizedBox(width:12),LoginLanguageMenu(),
+        ])),
+        if(step==AuthStep.login && viewport.maxHeight>=520)
+         LoginVisual(height:(viewport.maxHeight*.19).clamp(98.0,164.0).toDouble()),
+        const SizedBox(height:14),
+        Tr(title,textAlign:TextAlign.center,style:Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w700)),
         const SizedBox(height:8),
         Tr(step==AuthStep.confirm?'Open the confirmation link in your email.':step==AuthStep.recoveryLink?'Open the reset link on this Android phone to choose a new password.':reset?'Choose a new password.':step==AuthStep.login?'Sign in to your account':'Your tailoring business, organised.',
           textAlign:TextAlign.center,style:Theme.of(context).textTheme.bodyMedium),
@@ -317,34 +321,6 @@ class _LoginState extends State<Login> {
    )),
   ))),
  );
-}
-
-class _LoginLanguages extends StatelessWidget {
- const _LoginLanguages();
- @override Widget build(BuildContext context){
-  final lang=LanguageScope.of(context),colors=Theme.of(context).colorScheme;
-  return Directionality(textDirection:TextDirection.ltr,
-   child:Container(decoration:BoxDecoration(color:colors.surfaceContainerHighest,borderRadius:BorderRadius.circular(14)),
-    padding:const EdgeInsets.all(4),
-    child:Row(children:[
-     for(final option in const [('ps','پښتو'),('fa','دری'),('en','English')])
-      Expanded(child:Semantics(selected:lang==option.$1,
-       child:TextButton(
-        key:ValueKey('login-language-${option.$1}'),
-        style:TextButton.styleFrom(
-         backgroundColor:lang==option.$1?colors.surface:Colors.transparent,
-         foregroundColor:lang==option.$1?colors.primary:colors.onSurfaceVariant,
-         minimumSize:const Size(0,44),padding:const EdgeInsets.symmetric(horizontal:4,vertical:8),
-         shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(10))),
-        onPressed:()=>setLanguage(option.$1),
-        child:Text(option.$2,textAlign:TextAlign.center,textDirection:option.$1=='en'?TextDirection.ltr:TextDirection.rtl,
-         style:TextStyle(fontWeight:lang==option.$1?FontWeight.w700:FontWeight.w500)),
-       ),
-      )),
-    ]),
-   ),
-  );
- }
 }
 
 class ShopGate extends StatefulWidget{const ShopGate({super.key});@override State<ShopGate> createState()=>_ShopGateState();}
