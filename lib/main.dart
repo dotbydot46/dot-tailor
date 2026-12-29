@@ -833,7 +833,7 @@ class _WorkspaceState extends State<Workspace>{
          trailing:owner&&e['user_id']==null?IconButton(tooltip:tr(context,'Invite employee'),onPressed:()=>invite(e),icon:const Icon(Icons.person_add_alt)):Icon(Directionality.of(context)==TextDirection.rtl?Icons.chevron_left:Icons.chevron_right))),
      ]);
    }
-   if(tab==4)return ShopReports(orders:orders,payments:owner?payments:null,currency:val(settings,'currency'));
+   if(tab==4)return ShopReports(orders:orders,employees:employees,payments:owner?payments:null,currency:val(settings,'currency'));
    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      ShopHome(name:val(widget.member,'name'),orders:orders,
        onFilter:(filter)=>setState((){tab=1;search='';orderFilter=filter;}),
