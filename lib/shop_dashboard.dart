@@ -747,7 +747,7 @@ class _ShopReportsState extends State<ShopReports> {
       line('Payments received', cash(data.received)),
       line('Still owed', cash(data.owed)),
       const Divider(height: 20),
-      Tr('Report basis',
+      Tr('Order value and balances cover orders placed in this period. Receipts use the payment date.',
           style: t.bodySmall?.copyWith(color: c.onSurfaceVariant)),
     ]);
     return LayoutBuilder(builder: (_, box) {
