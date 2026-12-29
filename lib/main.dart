@@ -578,7 +578,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.6.4'),const Tr('Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.6.6-pilot'),const Tr('Your records are stored online.')]))),
   ]));
  }
 }
@@ -702,7 +702,7 @@ class _WorkspaceState extends State<Workspace>{
  final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(order:o,actions:controls,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
  final choice=await Navigator.of(context).push(route);await route.completed;
  if(choice==null||!mounted)return;
- if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final amount=parseOrderAmount(d['amount']??'');if(amount==null||amount<=0||amount>remaining(o)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter valid non-negative amounts.')));return;}final id=const Uuid().v4();await action(()async{await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':amount,'m':d['method'],'request_id':id});});}}else if(choice=='complete'){
+ if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final amount=parseOrderAmount(d['amount']??'');if(amount==null||amount<=0||amount>remaining(o)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter an amount above zero up to the balance.')));return;}final id=const Uuid().v4();await action(()async{await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':amount,'m':d['method'],'request_id':id});});}}else if(choice=='complete'){
    await action(()async{await api.rpc('simple_complete',params:{'s':shop,'o':o['id']});});
  }else if(choice=='contact'){
    final phone=find(customers,o['customer_id'])?['phone']?.toString().trim()??'';
