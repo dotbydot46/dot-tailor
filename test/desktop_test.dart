@@ -200,6 +200,10 @@ void main() {
       await t.binding.setSurfaceSize(const Size(550, 800));
       await t.pumpAndSettle();
       expect(t.getSize(sidebar).width, 66);
+      final board = find.byWidgetPredicate((w) => w is ListView && w.key == const ValueKey(0));
+      await t.scrollUntilVisible(find.textContaining('Demo customer'), 250,
+          scrollable: find.descendant(of: board, matching: find.byType(Scrollable)).first);
+      await t.pumpAndSettle();
       expect(find.textContaining('Demo customer'), findsOneWidget);
       expect(t.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
