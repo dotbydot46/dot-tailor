@@ -5,7 +5,7 @@ import 'package:dot_tailor/measurement_studio.dart';
 import 'package:dot_tailor/localisation.dart';
 
 void main() {
-  test('Counts once per finished order by assignee within the placed period',
+  test('Counts once per finished order by assignee within the completion period',
       () {
     final today = DateTime(2026, 12, 29);
     Map<String, dynamic> job(String status,
@@ -15,7 +15,8 @@ void main() {
           'employee_id': employee,
           'quantity': 4,
           'simple': simple,
-          'created_at': today.subtract(Duration(days: age)).toIso8601String()
+          'created_at': today.subtract(const Duration(days: 25)).toIso8601String(),
+          'completed_at': today.subtract(Duration(days: age)).toIso8601String()
         };
     final jobs = [
       job('Ready'),

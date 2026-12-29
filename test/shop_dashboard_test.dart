@@ -46,6 +46,66 @@ void main() {
     expect(ShopReportData(orders, payments, 30, today).value, 900);
     expect(ShopReportData(orders, payments, 0, today).placed.length, 3);
   });
+  test(
+      'counts a late return once with original worker and tracks live deadlines',
+      () {
+    final n = DateTime(2026, 12, 29, 14);
+    final data = attachReportHistory([
+      {
+        'id': 'a',
+        'status': 'Delivered',
+        'created_at': '2026-11-01',
+        'employee_id': 'other'
+      },
+      {
+        'id': 'b',
+        'status': 'Assigned',
+        'employee_id': 'x',
+        'created_at': '2026-11-02'
+      },
+      {
+        'id': 'c',
+        'status': 'Ready',
+        'employee_id': 'x',
+        'created_at': '2026-12-29'
+      }
+    ], [
+      {
+        'order_id': 'a',
+        'jobs': [
+          {
+            'state': 'approved',
+            'job_history': [
+              {
+                'state': 'approved',
+                'employee_id': 'x',
+                'changed_at': '2026-12-29T09:00:00'
+              },
+              {
+                'state': 'approved',
+                'employee_id': 'y',
+                'changed_at': '2026-12-20T09:00:00'
+              }
+            ]
+          }
+        ]
+      },
+      {
+        'order_id': 'b',
+        'jobs': [
+          {'state': 'assigned', 'due_date': '2026-12-28'}
+        ]
+      }
+    ]);
+    final report = ShopReportData(data, [], 1, n);
+    expect(report.completedBy, {'x': 1});
+    expect(report.finished, 1);
+    expect(report.undated, 1);
+    expect(report.placed.length, 1);
+    expect(report.assigned, {'x': 1});
+    expect(report.late, {'x': 1});
+    expect(ShopReportData(data, [], 0, n).finished, 2);
+  });
   test('today, late, ready and closed orders are separated', () {
     expect(matchesWork(orders.first, 'Due today', dateNow()), isTrue);
     expect(

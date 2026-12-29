@@ -585,11 +585,27 @@ class _WorkspaceState extends State<Workspace>{
  SupabaseClient get api=>widget.client??Supabase.instance.client;
  int tab=0;bool busy=true;String? error;String search='';List<RowData> customers=[],employees=[],orders=[],payments=[];bool get desk=>defaultTargetPlatform==TargetPlatform.windows&&!worker;
  Map<String,RowData> jobs={};
+
+ // Read only when Reports opens. A failed history read must not show false zeroes.
+ Future<List<RowData>>? reportRows;
+ Future<List<RowData>> loadReports() async {
+   final items=<RowData>[];
+   const size=400;
+   for(int offset=0;;offset+=size){
+     final page=rows(await api.from('order_items')
+       .select('order_id,jobs(state,due_date,employee_id,job_history(state,employee_id,changed_at))')
+       .eq('shop_id',shop).eq('cancelled',false)
+       .order('id').range(offset,offset+size-1));
+     items.addAll(page);
+     if(page.length<size)break;
+   }
+   return attachReportHistory(orders,items);
+ }
  DateTime? lastLoaded;
  RowData? jobFor(RowData order)=>order['simple']==true?jobs[order['id']]:null;
  String get shop=>widget.member['shop_id'] as String;String get role=>widget.member['role'] as String;bool get owner=>role=='owner';bool get worker=>role=='employee';RowData? loadedSettings;RowData get settings=>loadedSettings??Map<String,dynamic>.from(widget.member['shops'] as Map);String fmt(dynamic n)=>'${settings['currency']} ${money(n).toStringAsFixed(2)}';@override void initState(){super.initState();refresh();}
  Future<List<RowData>> fetch(String table)=>api.from(table).select().eq('shop_id',shop).then(rows);
- Future<void> refresh() async{if(mounted)setState((){busy=true;error=null;});try{final latest=await api.from('shops').select('name,currency,unit').eq('id',shop).maybeSingle();if(latest!=null)loadedSettings=Map<String,dynamic>.from(latest);if(worker){orders=rows(await api.rpc('v03_worker_jobs',params:{'s':shop}));}else{customers=(await fetch('customers')).map((c)=>{...c,'name':c['full_name']}).toList();employees=await fetch('employees');orders=rows(await api.rpc('v03_orders',params:{'s':shop}));payments=owner?await fetch('payments'):[];
+ Future<void> refresh() async{reportRows=null;if(mounted)setState((){busy=true;error=null;});try{final latest=await api.from('shops').select('name,currency,unit').eq('id',shop).maybeSingle();if(latest!=null)loadedSettings=Map<String,dynamic>.from(latest);if(worker){orders=rows(await api.rpc('v03_worker_jobs',params:{'s':shop}));}else{customers=(await fetch('customers')).map((c)=>{...c,'name':c['full_name']}).toList();employees=await fetch('employees');orders=rows(await api.rpc('v03_orders',params:{'s':shop}));payments=owner?await fetch('payments'):[];
  if(desk){
    final items=rows(await api.from('order_items').select('order_id,jobs(id,state,stage,due_date,employee_id)').eq('shop_id',shop).eq('cancelled',false));
    jobs=desktopJobs(items);
@@ -847,7 +863,15 @@ class _WorkspaceState extends State<Workspace>{
          trailing:!desk&&owner&&e['user_id']==null?IconButton(tooltip:tr(context,'Invite employee'),onPressed:()=>invite(e),icon:const Icon(Icons.person_add_alt)):Icon(Directionality.of(context)==TextDirection.rtl?Icons.chevron_left:Icons.chevron_right))),
      ]);
    }
-   if(tab==4)return ShopReports(orders:orders,employees:employees,payments:owner?payments:null,currency:val(settings,'currency'));
+   if(tab==4)return FutureBuilder<List<RowData>>(
+     future:reportRows??=loadReports(),
+     builder:(_,snapshot){
+       if(snapshot.hasError)return Column(children:[
+         Text(localError(LanguageScope.of(context),snapshot.error.toString())),
+         TextButton(onPressed:refresh,child:const Tr('Retry'))]);
+       if(!snapshot.hasData)return const Center(child:CircularProgressIndicator());
+       return ShopReports(orders:snapshot.data!,employees:employees,payments:owner?payments:null,currency:val(settings,'currency'));
+     });
    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      ShopHome(name:val(widget.member,'name'),orders:orders,
        onFilter:(filter)=>setState((){tab=1;search='';orderFilter=filter;}),

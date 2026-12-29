@@ -197,6 +197,14 @@ void main() {
         expect(current['due_date'], orderDay(2));
         expect(find.text(orderDay(lateOrder ? -1 : 5)), findsOneWidget);
       }
+      await t.tap(find.byKey(const ValueKey('desktop-nav-Reports')));
+      await t.pumpAndSettle();
+      expect(find.text(translate(lang,'Orders completed')), findsOneWidget);
+      await t.tap(find.text(translate(lang,'Today')));
+      await t.pumpAndSettle();
+      expect(t.takeException(),isNull);
+      await t.tap(navHome);
+      await t.pumpAndSettle();
       await t.binding.setSurfaceSize(const Size(550, 800));
       await t.pumpAndSettle();
       expect(t.getSize(sidebar).width, 66);
