@@ -370,7 +370,8 @@ extension _Desktop on _WorkspaceState {
                               bool bold = false,
                               bool late = false,
                               bool header = false,
-                              bool date = false}) =>
+                              bool date = false,
+                              bool centered = false}) =>
                           Expanded(
                               flex: flex,
                               child: Padding(
@@ -378,7 +379,7 @@ extension _Desktop on _WorkspaceState {
                                       const EdgeInsets.symmetric(horizontal: 6),
                                   child: Text(s,
                                       textDirection: date ? TextDirection.ltr : null,
-                                      textAlign: date ? TextAlign.center : TextAlign.start,
+                                      textAlign: date || centered ? TextAlign.center : TextAlign.start,
                                       style: (header ? theme.textTheme.labelLarge : theme.textTheme.bodyMedium)
                                           ?.copyWith(
                                           fontWeight: bold ? FontWeight.w600 : FontWeight.normal,
@@ -409,8 +410,8 @@ extension _Desktop on _WorkspaceState {
                               cell(tr(context, 'Status'), bold: true, header: true),
                               if (wide)
                                 cell(tr(context, 'Employee'), bold: true, header: true),
-                              cell(tr(context, 'Worker deadline'), bold: true, header: true),
-                              cell(tr(context, 'Collection date'), bold: true, header: true),
+                              cell(tr(context, 'Worker deadline'), bold: true, header: true, centered: true),
+                              cell(tr(context, 'Collection date'), bold: true, header: true, centered: true),
                               const SizedBox(width: 25)
                             ])),
                         for (final o in list)
@@ -446,8 +447,8 @@ extension _Desktop on _WorkspaceState {
                                           bold: late),
                                       cell(val(o, 'due_date'),
                                           late: overdue(o), date: true),
-                                      Icon(Icons.arrow_forward_ios,
-                                          size: 14, color: muted)
+                                      SizedBox(width: 25, child: Icon(Icons.arrow_forward_ios,
+                                          size: 14, color: muted))
                                     ])));
                           })
                       ]);
@@ -464,6 +465,7 @@ extension _Desktop on _WorkspaceState {
       ];
       return ColoredBox(color: canvas, child: Row(children: [
         SizedBox(
+          key: const ValueKey('desktop-sidebar'),
           width: extended ? 224 : 66,
           child: Material(color: surface, child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 16),
@@ -479,6 +481,7 @@ extension _Desktop on _WorkspaceState {
                         color: i == tab ? colors.primary.withAlpha(dark ? 38 : 20) : Colors.transparent,
                         borderRadius: BorderRadius.circular(9),
                         child: InkWell(
+                          key: ValueKey('desktop-nav-${destinations[i].$1}'),
                           borderRadius: BorderRadius.circular(9),
                           mouseCursor: SystemMouseCursors.click,
                           onTap: () => goTo(i),
