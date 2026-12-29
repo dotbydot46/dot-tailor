@@ -583,8 +583,10 @@ class _TailorSettingsState extends State<TailorSettings>{
  }
 }
 
-class Workspace extends StatefulWidget{final RowData member;final VoidCallback onSwitch;const Workspace({super.key,required this.member,required this.onSwitch});@override State<Workspace> createState()=>_WorkspaceState();}
-class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? error;String search='';List<RowData> customers=[],employees=[],orders=[],payments=[];String get shop=>widget.member['shop_id'] as String;String get role=>widget.member['role'] as String;bool get owner=>role=='owner';bool get worker=>role=='employee';RowData? loadedSettings;RowData get settings=>loadedSettings??Map<String,dynamic>.from(widget.member['shops'] as Map);String fmt(dynamic n)=>'${settings['currency']} ${money(n).toStringAsFixed(2)}';@override void initState(){super.initState();refresh();}
+class Workspace extends StatefulWidget{final SupabaseClient? client;final RowData member;final VoidCallback onSwitch;const Workspace({super.key,this.client,required this.member,required this.onSwitch});@override State<Workspace> createState()=>_WorkspaceState();}
+class _WorkspaceState extends State<Workspace>{
+ SupabaseClient get api=>widget.client??Supabase.instance.client;
+ int tab=0;bool busy=true;String? error;String search='';List<RowData> customers=[],employees=[],orders=[],payments=[];String get shop=>widget.member['shop_id'] as String;String get role=>widget.member['role'] as String;bool get owner=>role=='owner';bool get worker=>role=='employee';RowData? loadedSettings;RowData get settings=>loadedSettings??Map<String,dynamic>.from(widget.member['shops'] as Map);String fmt(dynamic n)=>'${settings['currency']} ${money(n).toStringAsFixed(2)}';@override void initState(){super.initState();refresh();}
  Future<List<RowData>> fetch(String table)=>api.from(table).select().eq('shop_id',shop).then(rows);
  Future<void> refresh() async{if(mounted)setState((){busy=true;error=null;});try{final latest=await api.from('shops').select('name,currency,unit').eq('id',shop).maybeSingle();if(latest!=null)loadedSettings=Map<String,dynamic>.from(latest);if(worker){orders=rows(await api.rpc('v03_worker_jobs',params:{'s':shop}));}else{customers=(await fetch('customers')).map((c)=>{...c,'name':c['full_name']}).toList();employees=await fetch('employees');orders=rows(await api.rpc('v03_orders',params:{'s':shop}));payments=owner?await fetch('payments'):[];}if(mounted)setState(()=>busy=false);}catch(e){if(mounted)setState((){error='$e';busy=false;});}}
  Future<void> action(Future<void> Function() work) async{if(busy||!mounted)return;setState(()=>busy=true);try{await work();await refresh();}catch(e){if(mounted){setState(()=>busy=false);showError(context,e);}}}
@@ -605,14 +607,52 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  if(selected=='switch'){widget.onSwitch();}
  if(selected=='logout'){await api.auth.signOut();}
  }
- Future<RowData?> customerForm([RowData? c]) async{final d=await editFields(context,c==null?'Add customer':'Edit customer',[Field('name','Full name',c?['name']??''),Field('phone','Phone (optional)',c?['phone']??'',null,false),Field('notes','Notes',c?['notes']??'',null,false)]);if(d==null||!mounted)return null;RowData? created;await action(()async{if(c==null){final row=await api.from('customers').insert({'shop_id':shop,'full_name':d['name'],'phone':d['phone'],'notes':d['notes']}).select('id,full_name,phone,notes').single();created={...row,'name':row['full_name']};}else{await api.from('customers').update({'full_name':d['name'],'phone':d['phone'],'notes':d['notes']}).eq('id',c['id']).eq('shop_id',shop);}});return created;}
+ Future<RowData?> customerForm([RowData? c]) async {
+   final d=await editFields(context,c==null?'Add customer':'Edit customer',[
+     Field('name','Full name',c?['name']??''),
+     Field('phone','Phone (optional)',c?['phone']??'',null,false),
+     Field('notes','Notes',c?['notes']??'',null,false),
+   ]);
+   if(d==null||!mounted||busy)return null;
+   final fields={'full_name':d['name'],'phone':d['phone'],'notes':d['notes']};
+   if(c!=null){
+     await action(()async{await api.from('customers').update(fields).eq('id',c['id']).eq('shop_id',shop);});
+     return null;
+   }
+   try{
+     setState(()=>busy=true);
+     final row=await api.from('customers').insert({'shop_id':shop,...fields}).select('id,full_name,phone,notes').single();
+     if(!mounted)return null;
+     final created=<String,dynamic>{...row,'name':row['full_name']};
+     setState((){
+       customers=[...customers,created];
+       busy=false;
+       if(tab==2)search='';
+     });
+     await addMeasure(created,const []);
+     return created;
+   }catch(e){
+     if(mounted){setState(()=>busy=false);showError(context,e);}
+     return null;
+   }
+ }
  Future<List<RowData>> measurements(RowData c)=>api.rpc('v03_measurements',params:{'s':shop,'c':c['id']}).then(rows);
  Future<void> addMeasure(RowData c,List<RowData> existing) async {
- final latest=existing.firstOrNull;
- final route=MaterialPageRoute<Map<String,dynamic>>(builder:(_)=>MeasurementStudio(customer:val(c,'name'),unit:(latest?['unit']??settings['unit']).toString(),garment:(latest?['garment']??'Perahan Tunban').toString(),notes:(latest?['notes']??'').toString(),old:(latest?['values'] as Map?)??{}));
- final result=await Navigator.of(context).push(route);await route.completed;
- if(result==null||!mounted)return;
- await action(()async{await api.rpc('v03_save_measurement',params:{'s':shop,'c':c['id'],'g':result['garment'],'u':latest?['unit']??settings['unit'],'v':result['values'],'n':result['notes']});});
+   final latest=existing.firstOrNull;
+   await openFitting(c,(latest?['garment']??'Perahan Tunban').toString(),
+     (latest?['unit']??settings['unit']).toString(),(latest?['notes']??'').toString(),
+     (latest?['values'] as Map?)??{});
+ }
+ Future<RowData?> openFitting(RowData customer,String garment,String unit,String notes,Map values) async {
+   final route=MaterialPageRoute<RowData>(builder:(_)=>MeasurementStudio(
+     customer:val(customer,'name'),unit:unit,garment:garment,notes:notes,old:values,
+     onSave:(result)async{
+       final id=await api.rpc('v03_save_measurement',params:{'s':shop,'c':customer['id'],'g':result['garment'],'u':unit,'v':result['values'],'n':result['notes']});
+       return {...result,'id':id,'unit':unit,'created_at':DateTime.now().toIso8601String()};
+     }));
+   final result=await Navigator.of(context).push(route);
+   await route.completed;
+   return result;
  }
  Future<void> customerDetail(RowData c) async {
    try {
@@ -644,19 +684,17 @@ class _WorkspaceState extends State<Workspace>{int tab=0;bool busy=true;String? 
  if(!owner||c['archived']==true)return;
  try{
  final m=await measurements(c);if(!mounted)return;
- final route=MaterialPageRoute<Map<String,dynamic>>(builder:(_)=>OrderEditor(customer:val(c,'name'),currency:val(settings,'currency'),measurements:m,onMeasure:(garment,unit,notes,values)async{
-   final editor=MaterialPageRoute<RowData>(builder:(_)=>MeasurementStudio(
-     customer:val(c,'name'),unit:unit,garment:garment,notes:notes,old:values));
-   final result=await Navigator.of(context).push(editor);
-   await editor.completed;
-   if(result==null||!mounted)return null;
-   final id=await api.rpc('v03_save_measurement',params:{'s':shop,'c':c['id'],'g':result['garment'],'u':unit,'v':result['values'],'n':result['notes']});
-   return {...result,'id':id,'unit':unit,'created_at':DateTime.now().toIso8601String()};
- },defaultUnit:val(settings,'unit'),employees:employees.where((e)=>e['active']==true).toList()));
- final d=await Navigator.of(context).push(route);await route.completed;
- if(d==null||!mounted)return;
  final requestId=const Uuid().v4();
- await action(()async{await api.rpc('v03_create_order',params:{'s':shop,'c':c['id'],...d,'request_id':requestId});});
+ final route=MaterialPageRoute<RowData>(builder:(_)=>OrderEditor(
+   customer:val(c,'name'),currency:val(settings,'currency'),measurements:m,
+   onMeasure:(g,u,n,v)=>openFitting(c,g,u,n,v),defaultUnit:val(settings,'unit'),
+   employees:employees.where((e)=>e['active']==true).toList(),
+   onSave:(payload)async{
+     await api.rpc('v03_create_order',params:{'s':shop,'c':c['id'],...payload,'request_id':requestId});
+   }));
+ final d=await Navigator.of(context).push(route);
+ await route.completed;
+ if(d!=null&&mounted)await refresh();
  }catch(e){if(mounted)showError(context,e);}
  }
  Future<void> orderDetail(RowData o) async {
