@@ -163,9 +163,17 @@ class _OrderEditorState extends State<OrderEditor>{
  return PopScope(canPop:false,onPopInvokedWithResult:(popped,_){if(!popped)back();},child:AbsorbPointer(absorbing:closing||measuring,child:Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:const EdgeInsets.all(16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
  const SizedBox(height:12),
- Row(children:[for(int i=0;i<3;i++)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:LinearProgressIndicator(value:i<=step?1:0,minHeight:6)))]),
+ Row(children:[for(int i=0;i<3;i++)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:TweenAnimationBuilder<double>(
+ duration:MediaQuery.disableAnimationsOf(context)?Duration.zero:const Duration(milliseconds:260),
+ curve:Curves.easeOutCubic,tween:Tween(end:i<=step?1.0:0.0),
+ builder:(_,value,__)=>LinearProgressIndicator(value:value,minHeight:5,borderRadius:BorderRadius.circular(6)))))]),
  const SizedBox(height:16),
- Tr(['Garment and measurements','Delivery and payment','Review order'][step],style:Theme.of(context).textTheme.titleLarge),
+ Row(children:[
+ Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:Theme.of(context).colorScheme.primaryContainer,borderRadius:BorderRadius.circular(14)),
+ child:Icon([Icons.straighten_rounded,Icons.calendar_month_outlined,Icons.fact_check_outlined][step],color:Theme.of(context).colorScheme.onPrimaryContainer)),
+ const SizedBox(width:12),
+ Expanded(child:Tr(['Garment and measurements','Delivery and payment','Review order'][step],style:Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight:FontWeight.bold))),
+ ]),
  const SizedBox(height:16),
  if(step==0)...[
  if(widget.onMeasure!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:OutlinedButton.icon(

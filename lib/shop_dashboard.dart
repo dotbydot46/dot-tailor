@@ -22,7 +22,8 @@ bool matchesWork(RowData row, String filter, String today) {
 }
 
 class _Shirt extends CustomPainter {
-  const _Shirt();
+  const _Shirt(this.progress);
+  final double progress;
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 120, size.height / 120);
@@ -46,8 +47,37 @@ class _Shirt extends CustomPainter {
       ..lineTo(101, 27)
       ..lineTo(78, 16)
       ..close();
-    canvas.drawPath(shirt, Paint()..color = Colors.white.withAlpha(16));
-    canvas.drawPath(shirt, p);
+    const bounds = Rect.fromLTWH(0, 0, 120, 120);
+    canvas.drawCircle(
+        bounds.center,
+        59,
+        Paint()
+          ..shader = const RadialGradient(
+                  colors: [Color(0x3878f3d6), Color(0x0078f3d6)])
+              .createShader(bounds));
+    canvas.drawPath(
+        shirt,
+        Paint()
+          ..shader = const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0x4194f8dc), Color(0x0864cfbc)])
+              .createShader(bounds));
+    canvas.drawPath(
+        shirt,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = Colors.white24);
+    final outline = shirt.computeMetrics().first;
+    canvas.drawPath(outline.extractPath(0, outline.length * progress), p);
+    if (progress < 1) {
+      final tip = outline.getTangentForOffset(outline.length * progress);
+      if (tip != null)
+        canvas.drawCircle(
+            tip.position, 2.5, Paint()..color = const Color(0xffffd595));
+    }
+    canvas.drawLine(const Offset(8, 68), const Offset(22, 74), p);
+    canvas.drawLine(const Offset(112, 68), const Offset(98, 74), p);
     canvas.drawPath(
         Path()
           ..moveTo(42, 16)
@@ -83,7 +113,7 @@ class _Shirt extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Shirt old) => false;
+  bool shouldRepaint(_Shirt old) => old.progress != progress;
 }
 
 class ShopHome extends StatelessWidget {
@@ -128,7 +158,12 @@ class ShopHome extends StatelessWidget {
             String label, IconData icon, VoidCallback onTap, bool primary) =>
         Expanded(
             child: Material(
-                color: primary ? c.primary : c.surfaceContainerHigh,
+                color: primary
+                    ? c.primary
+                    : c.primaryContainer.withAlpha(
+                        Theme.of(context).brightness == Brightness.dark
+                            ? 70
+                            : 85),
                 borderRadius: BorderRadius.circular(15),
                 child: InkWell(
                     onTap: onTap,
@@ -219,10 +254,20 @@ class ShopHome extends StatelessWidget {
                                             fontWeight: FontWeight.w800,
                                             height: 1.2)),
                                   ])),
-                              const SizedBox(
-                                  width: 98,
-                                  height: 98,
-                                  child: CustomPaint(painter: _Shirt()))
+                              SizedBox.square(
+                                  dimension: 98,
+                                  child: RepaintBoundary(
+                                      child: TweenAnimationBuilder<double>(
+                                          duration:
+                                              MediaQuery.disableAnimationsOf(
+                                                      context)
+                                                  ? Duration.zero
+                                                  : const Duration(
+                                                      milliseconds: 820),
+                                          curve: Curves.easeInOutCubic,
+                                          tween: Tween(begin: 0.0, end: 1.0),
+                                          builder: (_, v, __) =>
+                                              CustomPaint(painter: _Shirt(v)))))
                             ])),
                         const Divider(color: Colors.white24, height: 12),
                         Row(children: [
