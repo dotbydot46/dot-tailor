@@ -396,23 +396,26 @@ class _StudioState extends State<MeasurementStudio> {
                 appBar: AppBar(
                     title: const Tr('Measurement studio'),
                     actions: const [LanguageMenu()]),
-                bottomNavigationBar: SafeArea(
-                    child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: FilledButton(
-                            onPressed: saving ? null : save,
-                            child: saving
-                                ? const SizedBox.square(
-                                    dimension: 20,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2))
-                                : Tr(widget.old.isEmpty
-                                    ? 'Save measurements'
-                                    : 'Save new measurement version')))),
+                bottomNavigationBar: Padding(
+                    padding: EdgeInsets.only(
+                        bottom: MediaQuery.viewInsetsOf(context).bottom),
+                    child: SafeArea(
+                        child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: FilledButton(
+                                onPressed: saving ? null : save,
+                                child: saving
+                                    ? const SizedBox.square(
+                                        dimension: 20,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2))
+                                    : Tr(widget.old.isEmpty
+                                        ? 'Save measurements'
+                                        : 'Save new measurement version'))))),
                 body: Form(
                     key: form,
                     child:
-                        ListView(padding: const EdgeInsets.all(16), children: [
+                        ListView(keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, padding: const EdgeInsets.all(16), children: [
                       Row(children: [
                         CircleAvatar(
                             backgroundColor: c.primaryContainer,
@@ -497,6 +500,7 @@ class _StudioState extends State<MeasurementStudio> {
                       ],
                       const SizedBox(height: 16),
                       TextField(
+                          key: const ValueKey('measurement-notes'),
                           controller: notes,
                           maxLines: 3,
                           decoration: InputDecoration(
