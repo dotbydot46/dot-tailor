@@ -65,7 +65,7 @@ void main() {
   });
   test('Receipt excludes designs and work sheet excludes identity and pricing',
       () async {
-    Future<String> html(bool receipt) => orderPrintHtml(
+    Future<String> html(bool receipt, {num amount = 200}) => orderPrintHtml(
         order: order,
         shopName: 'Studio <A>',
         lang: 'en',
@@ -74,15 +74,23 @@ void main() {
         receipt: receipt,
         customer: 'CustomerXYZ',
         currency: 'AFN',
-        paid: 200);
+        paid: amount);
     final receipt = await html(true);
     expect(receipt, contains('AFN 750.00'));
     expect(receipt, contains('CustomerXYZ'));
+    expect(receipt, contains('size:A4 portrait'));
+    expect(receipt, contains('<option>A5</option>'));
+    expect(receipt, isNot(contains('Taylor')));
+    expect(await html(true, amount: 950), contains('Paid in full'));
+    expect(await html(true, amount: 1000), contains('Credit'));
     expect(receipt, isNot(contains('Check &lt;length&gt;')));
     final sheet = await html(false);
     expect(sheet, contains('Studio &lt;A&gt;'));
     expect(sheet, contains('Check &lt;length&gt;'));
     expect(sheet, contains('12½'));
+    expect(sheet, contains('Selected designs'));
+    expect(sheet, contains('Returned on'));
+    expect(sheet, isNot(contains('<select')));
     expect(sheet, contains('data:image/png'));
     expect(sheet, isNot(contains('AFN')));
     expect(sheet, isNot(contains('CustomerXYZ')));
@@ -144,7 +152,8 @@ void main() {
       await t.pumpWidget(LanguageScope(
           language: lang,
           child: MaterialApp(
-              theme: dotTheme(lang == 'fa' ? Brightness.dark : Brightness.light, rtl: lang != 'en'),
+              theme: dotTheme(lang == 'fa' ? Brightness.dark : Brightness.light,
+                  rtl: lang != 'en'),
               builder: (_, child) => Directionality(
                   textDirection:
                       lang == 'en' ? TextDirection.ltr : TextDirection.rtl,
@@ -163,7 +172,8 @@ void main() {
       final navOrders = find.byKey(const ValueKey('desktop-nav-Orders'));
       expect(navHome, findsOneWidget);
       expect(navOrders, findsOneWidget);
-      expect(find.text('${translate(lang, "Awaiting collection")}  0'), findsOneWidget);
+      expect(find.text('${translate(lang, "Awaiting collection")}  0'),
+          findsOneWidget);
       if (lateOrder) {
         await t.tap(find.text('${translate(lang, "Overdue")}  1'));
         await t.pumpAndSettle();
@@ -199,18 +209,21 @@ void main() {
       }
       await t.tap(find.byKey(const ValueKey('desktop-nav-Reports')));
       await t.pumpAndSettle();
-      expect(find.text(translate(lang,'Orders completed')), findsOneWidget);
-      await t.tap(find.text(translate(lang,'Today')));
+      expect(find.text(translate(lang, 'Orders completed')), findsOneWidget);
+      await t.tap(find.text(translate(lang, 'Today')));
       await t.pumpAndSettle();
-      expect(t.takeException(),isNull);
+      expect(t.takeException(), isNull);
       await t.tap(navHome);
       await t.pumpAndSettle();
       await t.binding.setSurfaceSize(const Size(550, 800));
       await t.pumpAndSettle();
       expect(t.getSize(sidebar).width, 66);
-      final board = find.byWidgetPredicate((w) => w is ListView && w.key == const ValueKey(0));
+      final board = find.byWidgetPredicate(
+          (w) => w is ListView && w.key == const ValueKey(0));
       await t.scrollUntilVisible(find.textContaining('Demo customer'), 250,
-          scrollable: find.descendant(of: board, matching: find.byType(Scrollable)).first);
+          scrollable: find
+              .descendant(of: board, matching: find.byType(Scrollable))
+              .first);
       await t.pumpAndSettle();
       expect(find.textContaining('Demo customer'), findsOneWidget);
       expect(t.takeException(), isNull);
