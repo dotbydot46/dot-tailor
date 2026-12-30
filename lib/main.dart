@@ -519,7 +519,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.8.0-pilot'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.8.1-pilot'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
   ]));
  }
 }
@@ -697,6 +697,8 @@ class _WorkspaceState extends State<Workspace>{
  final requestId=const Uuid().v4();
  final route=MaterialPageRoute<RowData>(builder:(_)=>OrderEditor(
    customer:val(c,'name'),currency:val(settings,'currency'),measurements:m,
+   measurementCard:desk?(record,latest,version)=>MeasurementRecordCard(
+     record:record,latest:latest,version:version,expandOnOpen:true):null,
    onMeasure:(g,u,n,v)=>openFitting(c,g,u,n,v),defaultUnit:val(settings,'unit'),
    employees:employees.where((e)=>e['active']==true).toList(),
    onSave:(payload)async{
@@ -872,7 +874,8 @@ class _WorkspaceState extends State<Workspace>{
          Text(localError(LanguageScope.of(context),snapshot.error.toString())),
          TextButton(onPressed:refresh,child:const Tr('Retry'))]);
        if(!snapshot.hasData)return const Center(child:CircularProgressIndicator());
-       return ShopReports(orders:snapshot.data!,employees:employees,payments:owner?payments:null,currency:val(settings,'currency'));
+       return ShopReports(orders:snapshot.data!,employees:employees,
+         customerNames:owner&&desk?{for(final c in customers)c['id']:val(c,'name')}:null,payments:owner?payments:null,currency:val(settings,'currency'));
      });
    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
      ShopHome(name:val(widget.member,'name'),orders:orders,

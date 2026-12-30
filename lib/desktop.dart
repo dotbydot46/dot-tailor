@@ -556,7 +556,8 @@ extension _Desktop on _WorkspaceState {
                             ));
                       }
 
-                      if (b.maxWidth < 580) {
+                      final showPrice = owner && !home;
+                      if (b.maxWidth < (showPrice ? 670 : 580)) {
                         return Column(children: [
                           for (final o in list)
                             InkWell(
@@ -580,6 +581,9 @@ extension _Desktop on _WorkspaceState {
                                             statusCell(deskStage(o, jobFor(o)))
                                           ]),
                                           const SizedBox(height: 10),
+                                          if (showPrice)
+                                            Text('${tr(context, 'Total price')}  ${fmt(o['price'])}',
+                                                style: theme.textTheme.titleSmall?.copyWith(color: colors.primary)),
                                           if (o['employee_id'] != null)
                                             Text(
                                                 '${employeeName(o)}  ·  ${tr(context, "Worker deadline")}  ${val(jobFor(o) ?? {}, "due_date")}',
@@ -611,6 +615,8 @@ extension _Desktop on _WorkspaceState {
                             child: Row(children: [
                               cell(tr(context, 'Order'),
                                   flex: 3, bold: true, header: true),
+                              if (showPrice)
+                                cell(tr(context, 'Total price'), bold: true, header: true),
                               cell(tr(context, 'Status'),
                                   bold: true, header: true),
                               if (wide)
@@ -686,6 +692,7 @@ extension _Desktop on _WorkspaceState {
                                                               color: muted))
                                                 ]))
                                           ])),
+                                      if (showPrice) cell(fmt(o['price']), bold: true),
                                       statusCell(deskStage(o, job)),
                                       if (wide)
                                         cell(o['employee_id'] == null

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:dot_tailor/order_editor.dart' show OrderEditor;
 import 'package:dot_tailor/main.dart';
 import 'package:dot_tailor/garment_preferences.dart';
 import 'package:dot_tailor/localisation.dart';
@@ -33,6 +34,70 @@ void main() {
     'state': 'new',
     'due_date': orderDay(5)
   };
+  testWidgets(
+      'Returning customer can reuse a card or start fresh without overwriting it',
+      (t) async {
+    final saved = {
+      'id': 'first',
+      'unit': 'in',
+      'garment': 'Perahan Tunban',
+      'values': {'qad': 39},
+      'notes': order['notes']
+    };
+    int attempts = 0;
+    await t.binding.setSurfaceSize(const Size(1160, 860));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(LanguageScope(
+        language: 'en',
+        child: MaterialApp(
+            home: OrderEditor(
+                customer: 'Demo',
+                currency: 'AFN',
+                employees: const [],
+                measurements: [saved],
+                measurementCard: (r, l, v) => MeasurementRecordCard(
+                    record: r, latest: l, version: v, expandOnOpen: true),
+                onMeasure: (g, u, n, v) async {
+                  expect(n, isEmpty);
+                  expect(v, isEmpty);
+                  if (++attempts == 1) return null;
+                  return {
+                    ...saved,
+                    'id': 'second',
+                    'values': {'qad': 42},
+                    'notes': 'New style'
+                  };
+                }))));
+    await t.pumpAndSettle();
+    expect(find.text('39'), findsOneWidget);
+    expect(find.text('Rounded hem'), findsWidgets);
+    await t.tap(find.text('New measurements'));
+    await t.pumpAndSettle();
+    expect(find.text('39'), findsOneWidget);
+    await t.tap(find.text('Use these measurements'));
+    await t.pumpAndSettle();
+    expect(find.text('Delivery and payment'), findsOneWidget);
+    await t.tap(find.text('Back'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('New measurements'));
+    await t.pumpAndSettle();
+    expect(find.text('42'), findsOneWidget);
+    expect(saved['values'], {'qad': 39});
+    expect(t.takeException(), isNull);
+  });
+  test('Receipts on older orders are grouped by payment date', () {
+    final now = DateTime(2026, 12, 30, 12);
+    final d = ShopReportData([
+      {...order, 'created_at': '2026-10-02'}
+    ], [
+      for (final n in [100, 200])
+        {'order_id': 'o', 'paid_at': now.toIso8601String(), 'amount': n},
+      {'order_id': 'o', 'paid_at': '2026-10-02', 'amount': 650}
+    ], 1, now);
+    expect(d.placed, isEmpty);
+    expect(d.periodPaid['o'], 300);
+    expect(d.paid['o'], 950);
+  });
   test('Shop without staff can finish a single job directly', () {
     final actions = shopActions(order,
         worker: false, owner: true, canAssign: false, unpaid: true);
@@ -136,6 +201,14 @@ void main() {
           result = [
             {'id': 'c', 'full_name': 'Demo customer'}
           ];
+        if (endpoint == 'payments')
+          result = [
+            {
+              'order_id': 'o',
+              'amount': 250,
+              'paid_at': DateTime.now().toIso8601String()
+            }
+          ];
         if (endpoint == 'v03_orders')
           result = [
             {
@@ -196,6 +269,7 @@ void main() {
       }
       await t.tap(navOrders);
       await t.pumpAndSettle();
+      expect(find.text('AFN 950.00'), findsOneWidget);
       await t.tap(navHome);
       await t.pumpAndSettle();
       expect(find.textContaining('Demo customer'), findsOneWidget);
@@ -225,6 +299,9 @@ void main() {
       await t.tap(find.byKey(const ValueKey('desktop-nav-Reports')));
       await t.pumpAndSettle();
       expect(find.text(translate(lang, 'Orders completed')), findsOneWidget);
+      expect(find.textContaining('Demo customer'), findsOneWidget);
+      expect(find.text(translate(lang, 'Partially paid')), findsOneWidget);
+      expect(find.text('AFN 700.00'), findsOneWidget);
       await t.tap(find.text(translate(lang, 'Today')));
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);

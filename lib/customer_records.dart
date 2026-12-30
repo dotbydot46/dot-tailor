@@ -344,7 +344,9 @@ class MeasurementRecordCard extends StatelessWidget {
       {super.key,
       required this.record,
       required this.latest,
-      required this.version});
+      required this.version,
+      this.expandOnOpen = false});
+  final bool expandOnOpen;
   final RowData record;
   final bool latest;
   final int version;
@@ -468,7 +470,7 @@ class MeasurementRecordCard extends StatelessWidget {
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
                 key: PageStorageKey('measurement-${record['id'] ?? version}'),
-                initiallyExpanded: latest,
+                initiallyExpanded: latest || expandOnOpen,
                 backgroundColor: colors.surface,
                 collapsedBackgroundColor: colors.surface,
                 tilePadding:

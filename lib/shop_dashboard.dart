@@ -370,6 +370,9 @@ class ShopReportData {
   int shared = 0, unassigned = 0, finished = 0, undated = 0;
   final assigned = <Object, int>{}, late = <Object, int>{};
   int garments = 0;
+  final paid = <dynamic, num>{};
+  final periodPaid = <dynamic, num>{};
+  final lastPayment = <dynamic, DateTime>{};
   num received = 0, value = 0, owed = 0;
   ShopReportData(
       List<RowData> orders, List<RowData> payments, int days, DateTime now) {
@@ -384,11 +387,18 @@ class ShopReportData {
 
     bool included(DateTime? d) =>
         start == null || (d != null && !d.isBefore(start) && !d.isAfter(end));
-    final paid = <dynamic, num>{};
     for (final p in payments) {
       final amount = money(p['amount']);
       paid[p['order_id']] = (paid[p['order_id']] ?? 0) + amount;
-      if (included(when(p, 'paid_at'))) received += amount;
+      final date = when(p, 'paid_at');
+      if (included(date)) {
+        received += amount;
+        final id = p['order_id'];
+        periodPaid[id] = (periodPaid[id] ?? 0) + amount;
+        if (date != null &&
+            (lastPayment[id] == null || date.isAfter(lastPayment[id]!)))
+          lastPayment[id] = date;
+      }
     }
     final dateList = <DateTime>[];
     final today = now.toIso8601String().substring(0, 10);
@@ -452,11 +462,13 @@ class ShopReports extends StatefulWidget {
   const ShopReports(
       {super.key,
       required this.orders,
+      this.customerNames,
       this.employees = const [],
       required this.payments,
       required this.currency});
   final List<RowData> orders;
   final List<RowData> employees;
+  final Map<dynamic, String>? customerNames;
   final List<RowData>? payments;
   final String currency;
   @override
@@ -465,6 +477,7 @@ class ShopReports extends StatefulWidget {
 
 class _ShopReportsState extends State<ShopReports> {
   int days = 7;
+  int shown = 8;
   int? selected;
   @override
   Widget build(BuildContext context) {
@@ -740,6 +753,108 @@ class _ShopReportsState extends State<ShopReports> {
       if (data.undated > 0)
         line('Undated returns in all time only', '${data.undated}')
     ]);
+    Widget customerPayments() {
+      final placedIds = data.placed.map((o) => o['id']).toSet();
+      final rows = widget.orders
+          .where((o) =>
+              data.periodPaid.containsKey(o['id']) ||
+              (placedIds.contains(o['id']) && shopStatus(o) != 'Cancelled'))
+          .toList();
+      String stamp(RowData o) =>
+          data.lastPayment[o['id']]?.toIso8601String() ?? '';
+      rows.sort((a, b) {
+        final byPayment = stamp(b).compareTo(stamp(a));
+        return byPayment != 0
+            ? byPayment
+            : val(b, 'created_at').compareTo(val(a, 'created_at'));
+      });
+      Widget entry(RowData o) {
+        final id = o['id'];
+        final total = money(o['price']);
+        final paid = data.paid[id] ?? 0;
+        final due = (total * 100).round() - (paid * 100).round();
+        final cancelled = shopStatus(o) == 'Cancelled';
+        final status = cancelled
+            ? 'Cancelled'
+            : due < 0
+                ? 'Credit'
+                : due == 0
+                    ? (paid == 0 ? 'No charge' : 'Paid in full')
+                    : paid > 0
+                        ? 'Partially paid'
+                        : 'Unpaid';
+        final color = cancelled
+            ? c.onSurfaceVariant
+            : due <= 0
+                ? c.primary
+                : paid > 0
+                    ? c.tertiary
+                    : c.error;
+        final date = stamp(o);
+        final customer =
+            widget.customerNames![o['customer_id']] ?? tr(context, 'Customer');
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Divider(height: 24),
+              Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  runSpacing: 6,
+                  spacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('$customer   #${val(o, 'number')}',
+                        style: t.titleSmall),
+                    Container(
+                        decoration: BoxDecoration(
+                            color: color.withAlpha(20),
+                            borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        child: Tr(status,
+                            style: t.labelMedium?.copyWith(
+                                color: color, fontWeight: FontWeight.bold)))
+                  ]),
+              const SizedBox(height: 6),
+              Wrap(spacing: 24, runSpacing: 8, children: [
+                for (final item in <String, num>{
+                  'Received in period': data.periodPaid[id] ?? 0,
+                  'Total price': total,
+                  if (!cancelled)
+                    (due < 0 ? 'Credit' : 'Current balance'): due.abs() / 100
+                }.entries)
+                  Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                            [
+                              tr(context, item.key),
+                              if (item.key == 'Received in period' &&
+                                  date.isNotEmpty)
+                                "${tr(context, 'Last payment')} ${date.substring(0, 10)}"
+                            ].join(' · '),
+                            style: t.bodySmall),
+                        Text(cash(item.value),
+                            textDirection: TextDirection.ltr,
+                            style: t.titleSmall)
+                      ])
+              ])
+            ]);
+      }
+
+      return panel([
+        Tr('Customer payments', style: t.titleMedium),
+        const SizedBox(height: 6),
+        Tr('Orders placed or paid during this period.', style: t.bodySmall),
+        if (rows.isEmpty) const Tr('No orders yet'),
+        for (final o in rows.take(shown)) entry(o),
+        if (rows.length > shown)
+          TextButton(
+              onPressed: () => setState(() => shown += 8),
+              child: const Tr('Show more orders'))
+      ]);
+    }
+
     final moneyPanel = panel([
       Tr('Payment summary', style: t.titleMedium),
       const SizedBox(height: 10),
@@ -788,6 +903,7 @@ class _ShopReportsState extends State<ShopReports> {
                       selected: days == range.key,
                       onSelected: (_) => setState(() {
                             days = range.key;
+                            shown = 8;
                             selected = null;
                           }))
               ])
@@ -799,7 +915,9 @@ class _ShopReportsState extends State<ShopReports> {
                 width: (box.maxWidth - 12 * (cols - 1)) / cols, child: tile)
         ]),
         pair(activity, breakdown),
-        if (widget.payments != null) pair(staff, moneyPanel) else staff
+        if (widget.payments != null) pair(staff, moneyPanel) else staff,
+        if (widget.payments != null && widget.customerNames != null)
+          customerPayments()
       ]);
     });
   }

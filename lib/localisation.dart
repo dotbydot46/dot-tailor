@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Use these measurements':['همدا اندازې وکاروئ','استفاده از این اندازه‌ها'],
+ 'No charge':['وړیا','رایگان'],
+ 'Last payment':['وروستۍ تادیه','آخرین پرداخت'],
+ 'Customer payments':['د مشتریانو تادیات','پرداخت‌های مشتریان'],
+ 'Partially paid':['یوه برخه ورکړل شوې','پرداخت قسمی'],
+ 'Unpaid':['پیسې نه دي ورکړل شوې','پرداخت نشده'],
+ 'Received in period':['په دې موده کې ترلاسه شوې پیسې','دریافتی در این دوره'],
+ 'Current balance':['اوسنۍ پاتې پیسې','مانده فعلی'],
+ 'Orders placed or paid during this period.':['په دې موده کې ثبت شوي یا تادیه شوي فرمایشونه.','سفارش‌هایی که در این دوره ثبت یا پرداخت شده‌اند.'],
+ 'Show more orders':['نور فرمایشونه وښایئ','نمایش سفارش‌های بیشتر'],
  'Print both':['دواړه چاپ کړئ','چاپ هر دو'],
  'Extra pages needed. Check the preview before printing.':['اضافي پاڼو ته اړتیا ده. له چاپ مخکې پاڼې وګورئ.','صفحات بیشتری لازم است. پیش از چاپ، پیش‌نمایش را بررسی کنید.'],
  'Enable offline access':['بې انټرنېټه کار فعال کړئ','فعال کردن دسترسی آفلاین'],
