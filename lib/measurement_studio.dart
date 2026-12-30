@@ -5,7 +5,7 @@ import 'garment_preferences.dart';
 import 'localisation.dart';
 
 const tailorFields = [
-  ["qad", "Shirt length", "قد / اوږدوالی", "قد"],
+  ["qad", "Shirt length", "د کمیس اوږدوالی", "قد پیراهن"],
   ["astin", "Sleeve length", "لستوڼی", "آستین"],
   ["shana", "Shoulder width", "اوږه", "شانه"],
   ["yakhan", "Collar circumference", "غاړه", "یخن"],
@@ -15,11 +15,11 @@ const tailorFields = [
   ["bazu", "Upper arm circumference", "مټ", "بازو"],
   ["mori_astin", "Cuff opening", "د لستوڼي خوله", "موری آستین"],
   ["daman", "Bottom hem", "لمن", "دامن"],
-  ["patti", "Placket length", "پټۍ", "پټی"],
+  ["patti", "Placket length", "پټۍ", "نوار پیش‌روی"],
   ["chak", "Side slit", "چاک", "چاک"],
-  ["partoog_qad", "Trouser length", "د پرتوګ قد", "قد تنبان"],
-  ["pacha", "Ankle flat width", "پاېڅه", "پاچه"],
-  ["asan", "Rise", "فاق / منځ", "آسن"],
+  ["partoog_qad", "Trouser length", "د پرتوګ اوږدوالی", "قد تنبان"],
+  ["pacha", "Ankle flat width", "پایڅه", "پاچه"],
+  ["asan", "Rise", "د منځ ژوروالی", "آسن"],
   ["ran", "Thigh width", "ورون", "ران"],
   ["kamar_tunban", "Waistband circumference", "د پرتوګ ملا", "کمر تنبان"]
 ];
@@ -37,10 +37,10 @@ const measurementHelpLabels = <List<String>>[
   ["د مټ چاپېره اندازه", "اندازه دور بازو"],
   ["د لستوڼي د خولې پلنوالی", "عرض دهانه آستین"],
   ["د کمیس د لمنې پلنوالی", "عرض پایین پیراهن"],
-  ["د مخکینۍ پټۍ اوږدوالی", "طول پټی جلوی پیراهن"],
+  ["د مخکینۍ پټۍ اوږدوالی", "طول نوار پیش‌روی پیراهن"],
   ["له لمنې پورته د چاک لوړوالی", "ارتفاع چاک از دامن به بالا"],
-  ["له ملا تر پاېڅې", "از کمر تا پاچه"],
-  ["د پاېڅې هوار پلنوالی", "عرض تخت پاچه"],
+  ["له ملا تر پایڅې", "از کمر تا پاچه"],
+  ["د پایڅې هوار پلنوالی", "عرض تخت پاچه"],
   ["له ملا تر منځ پورې ژوروالی", "عمق فاق از کمر تا نشیمن"],
   ["د ورون پلنوالی", "عرض ران"],
   ["د پرتوګ د ملا چاپېره اندازه", "اندازه دور کمر تنبان"]
@@ -67,29 +67,25 @@ String measurementHelp(String lang, int index) => lang == 'en'
       ][index]
     : measurementHelpLabels[index][lang == 'ps' ? 0 : 1];
 String measurementLabel(String lang, String key) {
+  const legacy = {
+    'Neck': 'yakhan', 'Shoulder': 'shana', 'Waist': 'kamar',
+    'Arm circumference': 'bazu', 'Cuff': 'mori_astin',
+    'Thigh': 'ran', 'Ankle': 'pacha',
+  };
   for (final f in tailorFields) {
-    if (f[0] == key)
+    if (f[0] == (legacy[key] ?? key) || f[1] == key)
       return f[lang == 'ps'
           ? 2
           : lang == 'fa'
               ? 3
               : 1];
   }
-  return key;
+  return const {'Hip', 'Knee', 'Inside leg'}.contains(key)
+      ? translate(lang, key) : key;
 }
 
-// Keep the original stable database keys, even when the quick-card labels differ.
+// Quick entry and printed cards share the same field names and storage keys.
 const quickMeasurements = [0, 1, 2, 3, 4, 9, 12, 13];
-const cardLabels = {
-  0: 'قد',
-  1: 'استین',
-  2: 'تیره',
-  3: 'کالر',
-  4: 'چهاتي',
-  9: 'دامن',
-  12: 'شلوار',
-  13: 'پانچه'
-};
 num? parseMeasurement(String raw) {
   var value = raw.trim();
   const latin = '0123456789', arabic = '٠١٢٣٤٥٦٧٨٩', persian = '۰۱۲۳۴۵۶۷۸۹';
@@ -261,9 +257,7 @@ class _StudioState extends State<MeasurementStudio> {
     }
   }
 
-  String fieldName(int i) => lang == 'ps'
-      ? (cardLabels[i] ?? label(tailorFields[i]))
-      : label(tailorFields[i]);
+  String fieldName(int i) => label(tailorFields[i]);
   Widget measurementInput(int i, {bool quick = false}) => Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Focus(

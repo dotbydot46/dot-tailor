@@ -38,7 +38,7 @@ void main(){
     expect(tester.getTopLeft(footer),footerOrigin);
     expect(find.text('test@example.com'),findsOneWidget);
     expect(find.text(translate(lang,'Password')),findsOneWidget);
-    expect(find.text('Learn. Build. Teach.'),findsOneWidget);
+    expect(find.text(translate(lang,'Learn. Build. Teach.')),findsOneWidget);
     expect(find.byType(DotBrandLogo),findsNWidgets(2));
     for(final element in tester.elementList(find.descendant(of:find.byType(DotBrandLogo),matching:find.byType(Image)))){
       expect(Directionality.of(element),TextDirection.ltr);
@@ -119,9 +119,13 @@ void main(){
    await tester.pumpWidget(const DotTailor());
    await tester.pumpAndSettle();
    final scaffold=find.byType(Scaffold);
+   final ctx = tester.element(scaffold);
+   expect(Localizations.localeOf(ctx).languageCode,'ps');
+   expect(MaterialLocalizations.of(ctx).cancelButtonLabel,'لغوه کول');
    expect(Directionality.of(tester.element(scaffold)),TextDirection.rtl);
    appLanguage.value='fa';
    await tester.pumpAndSettle();
+   expect(Localizations.localeOf(tester.element(scaffold)).languageCode,'fa');
    expect(Directionality.of(tester.element(scaffold)),TextDirection.rtl);
    appLanguage.value='en';
    await tester.pumpAndSettle();

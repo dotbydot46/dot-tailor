@@ -86,18 +86,18 @@ class _ProductionCardState extends State<ProductionCard> {
     ['Measurements checked', 'اندازې وکتل شوې', 'اندازه‌ها بررسی شدند'],
     [
       'Collar matches selected design',
-      'کالر له ټاکلي ډیزاین سره سم دی',
+      'غاړه له ټاکلي ډیزاین سره سمه ده',
       'یخن مطابق طرح انتخابی است'
     ],
     [
       'Sleeves and cuffs checked',
-      'استین او کف وکتل شول',
+      'لستوڼي او د هغو خولې وکتل شوې',
       'آستین و کف بررسی شدند'
     ],
     [
       'Pockets and placket checked',
       'جېبونه او پټۍ وکتل شول',
-      'جیب‌ها و پټی بررسی شدند'
+      'جیب‌ها و نوار پیش‌روی بررسی شدند'
     ],
     [
       'Stitching quality checked',
@@ -131,7 +131,7 @@ class _ProductionCardState extends State<ProductionCard> {
 
   String actionLabel(String key) => key == 'contact'
       ? local(
-          'Contact customer', 'مشتري سره اړیکه ونیسئ', 'با مشتری تماس بگیرید')
+          'Contact customer', 'له مشتري سره اړیکه ونیسئ', 'با مشتری تماس بگیرید')
       : key == 'next' && widget.next == 'Quality check'
           ? local('Complete stitching', 'جوړه وګنډل شوه', 'دوخت لباس تکمیل شد')
           : key == 'next' && widget.next != 'Ready'

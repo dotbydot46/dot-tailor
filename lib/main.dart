@@ -13,6 +13,7 @@ import 'garment_preferences.dart';
 import 'localisation.dart';
 import 'order_editor.dart';
 import 'customer_directory.dart';
+import 'pashto.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -94,11 +95,9 @@ ThemeData dotTheme(Brightness brightness,{bool rtl=false}) {
 class DotTailor extends StatelessWidget {
  const DotTailor({super.key});
  @override Widget build(BuildContext context) => ValueListenableBuilder<String>(valueListenable:appLanguage,builder:(context,lang,_)=>LanguageScope(language:lang,child:ValueListenableBuilder<ThemeMode>(valueListenable:appTheme,builder:(context,mode,_)=>MaterialApp(
-   // Flutter's built-in controls do not fully support Pashto; use Persian for framework strings only.
-   // App labels still use LanguageScope('ps') and RTL.
-   locale: Locale(lang=='ps'?'fa':lang),
-   supportedLocales: const [Locale('en'),Locale('fa')],
-   localizationsDelegates: GlobalMaterialLocalizations.delegates,
+   locale: Locale(lang),
+   supportedLocales: const [Locale('en'),Locale('fa'),Locale('ps')],
+   localizationsDelegates: const [PashtoDelegate(), ...GlobalMaterialLocalizations.delegates],
    builder: (context,child)=>Directionality(textDirection:lang=='en'?TextDirection.ltr:TextDirection.rtl,child:child!),
    title: 'Dot Tailor', debugShowCheckedModeBanner: false,
    theme: dotTheme(Brightness.light,rtl:lang!='en'), darkTheme: dotTheme(Brightness.dark,rtl:lang!='en'), themeMode:mode,
@@ -521,7 +520,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.8.5-pilot'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.8.6-pilot'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
   ]));
  }
 }

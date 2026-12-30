@@ -21,11 +21,11 @@ header,.pair,footer,.ticket{display:flex;align-items:center;justify-content:spac
 header{border-bottom:2px solid #106e68;padding-bottom:10px;break-after:avoid}h1,h2{margin:0;line-height:1.35;font-size:17pt}h2{font-size:12pt;margin:14px 0 7px;break-after:avoid}
 small{color:#106e68;font-weight:700;letter-spacing:1.2px;font-size:9pt}
 header div:last-child{text-align:end;flex-shrink:0}header bdi{display:block;font-size:17pt;font-weight:bold;line-height:1.2}
-table{border-collapse:collapse;width:100%}th,td{padding:7px;text-align:start;border-bottom:1px solid #aac4bf}tr{break-inside:avoid}
+table{border-collapse:collapse;width:100%}thead{display:table-header-group}th,td{padding:8px 5px;text-align:start;border-bottom:1px solid #aac4bf;overflow-wrap:anywhere}th{border-bottom:2px solid #164a46}tbody tr:nth-child(even){background:#eff6f5}td:first-child,td:nth-last-child(2){font-weight:bold}td:nth-last-child(-n+2){white-space:nowrap}td:nth-child(2),td:nth-child(5){max-width:34mm}tr{break-inside:avoid}
 footer{border-top:1px dashed #728b90;margin-top:16px;padding-top:8px;font-size:9pt}
 @media print{nav{display:none}body{background:white;color:black}main{margin:0;padding:0;max-width:none;box-shadow:none}.pair span,footer,small,.total .pair:last-child{color:black}}
 </style>
-<body data-size="A4"><nav><strong>${_safe(title)}</strong><bdi>A4</bdi><button onclick="window.print()">${_safe(translate(lang, 'Print or save PDF'))}</button></nav>
+<body data-size="A4"><nav><strong>${_safe(title)}</strong><bdi>A4</bdi><span>${_safe(translate(lang, 'Portrait · 100%'))}</span><button onclick="window.print()">${_safe(translate(lang, 'Print or save PDF'))}</button></nav>
 <main><article class="sheet">
 <header><div><small dir="ltr">● ● ● &nbsp; DOT TAILOR</small><h1>${_safe(shop)}</h1></div>
 <div><b>${_safe(title)}</b><bdi dir="ltr">${_safe(date)}</bdi></div></header>
@@ -79,7 +79,11 @@ p{white-space:pre-wrap;orphans:2;widows:2}
 .total .pair:last-child{border-inline-start:1px solid #93aaa7;padding-inline-start:4mm;font-size:14pt}
 .receipt p{margin-top:6mm;font-size:10pt}
 footer{margin-top:6mm;border-top:1px solid #9daeb3;padding-top:2mm;font-size:9pt}
-.both:not(.long) .receipt{height:140.5mm;border-bottom:1px dashed #555}
+button:hover{background:#066458}button:focus-visible{outline:3px solid white;outline-offset:3px}
+.total .pair:last-child strong{font-weight:800}
+.ticket{border-inline-start:2pt solid #16675f;padding-inline-start:2mm}
+.both:not(.long) .receipt::after{content:"";position:absolute;inset-inline:0;bottom:-.35mm;height:.7mm;border-inline:6mm solid #222}
+.both:not(.long) .receipt{position:relative;height:140.5mm;border-bottom:1px dashed #555}
 .both:not(.long) .sheet{padding-top:7mm}
 .long .receipt+.sheet{break-before:page}
 .long .receipt+.sheet{margin-top:0}
@@ -87,7 +91,7 @@ footer{margin-top:6mm;border-top:1px solid #9daeb3;padding-top:2mm;font-size:9pt
 @media print{body{color:black;background:white}nav,aside{display:none}main{padding:0;margin:0;box-shadow:none;width:194mm}article *{color:black!important;border-color:#777!important}}
 </style>
 <body class="${both ? 'both' : ''} long">
-<nav><strong>${_safe(title)} · <bdi dir="ltr">${_safe(number)}</bdi></strong><bdi dir="ltr">${both ? 'A4 · 2 × A5' : 'A5'}</bdi>
+<nav><strong>${_safe(title)} · <bdi dir="ltr">${_safe(number)}</bdi></strong><bdi dir="ltr">${both ? 'A4 · 2 × A5' : 'A5'}</bdi><span>${_safe(translate(lang, both ? 'Portrait · 100%' : 'Landscape · 100%'))}</span>
 <button onclick="window.print()">${_safe(translate(lang, 'Print or save PDF'))}</button></nav>
 <aside hidden>${_safe(translate(lang, 'Extra pages needed. Check the preview before printing.'))}</aside>
 <main>$cards</main>
@@ -240,6 +244,7 @@ String workListHtml(String lang, String shop, String date, List<RowData> orders,
   final b = StringBuffer('<table><thead><tr>');
   for (final key in [
     'Order',
+    'Garment',
     'Quantity',
     'Status',
     'Employee',
@@ -254,10 +259,11 @@ String workListHtml(String lang, String shop, String date, List<RowData> orders,
     b.write('<tr>');
     for (final v in [
       o['number'],
+      translate(lang, val(o, 'garment')),
       o['quantity'],
       translate(lang, deskStage(o, j)),
-      o['employee_id'] == null ? '—' : employeeName(o),
-      j == null || j['employee_id'] == null ? '—' : j['due_date'],
+      o['employee_id'] == null ? translate(lang, 'Unassigned') : employeeName(o),
+      o['employee_id'] == null || j == null || j['employee_id'] == null ? '—' : j['due_date'],
       o['due_date']
     ]) {
       b.write('<td><bdi>${_safe(v)}</bdi></td>');
