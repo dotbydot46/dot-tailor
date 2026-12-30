@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Print both':['دواړه چاپ کړئ','چاپ هر دو'],
+ 'Extra pages needed. Check the preview before printing.':['اضافي پاڼو ته اړتیا ده. له چاپ مخکې پاڼې وګورئ.','صفحات بیشتری لازم است. پیش از چاپ، پیش‌نمایش را بررسی کنید.'],
  'Enable offline access':['بې انټرنېټه کار فعال کړئ','فعال کردن دسترسی آفلاین'],
  'Save this shop on this Windows account. Use a trusted PC. Changes will sync when connected.':['دا دوکان په دې وینډوز حساب کې ساتل کېږي. باوري کمپیوټر وکاروئ. بدلونونه له انټرنېټ سره د نښلېدو پر مهال لېږل کېږي.','این دکان در این حساب ویندوز ذخیره می‌شود. از کمپیوتر مطمئن استفاده کنید. تغییرات پس از اتصال همگام می‌شود.'],
  'Could not download the shop. Check your connection and try again.':['د دوکان معلومات ترلاسه نه شول. انټرنېټ وګورئ او بیا هڅه وکړئ.','اطلاعات دکان دریافت نشد. اتصال را بررسی کنید و دوباره تلاش کنید.'],

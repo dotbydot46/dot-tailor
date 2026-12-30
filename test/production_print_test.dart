@@ -44,11 +44,15 @@ void main() {
                       })))));
       expect(find.text('2027-01-07'), findsOneWidget);
       expect(find.text('2027-01-10'), findsOneWidget);
-      for (final key in ['Print receipt', 'Print production card']) {
+      for (final key in [
+        'Print both',
+        'Print receipt',
+        'Print production card'
+      ]) {
         await t.tap(find.text(translate(lang, key)));
         await t.pumpAndSettle();
       }
-      expect(calls, ['receipt', 'sheet']);
+      expect(calls, ['both', 'receipt', 'sheet']);
       expect(t.takeException(), isNull);
       await t.binding.setSurfaceSize(const Size(360, 720));
       await t.pumpAndSettle();

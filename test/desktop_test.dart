@@ -37,7 +37,8 @@ void main() {
     final actions = shopActions(order,
         worker: false, owner: true, canAssign: false, unpaid: true);
     desktopControls(order, job, actions, true);
-    expect(actions.keys, containsAll(['complete', 'receipt', 'sheet', 'pay']));
+    expect(actions.keys,
+        containsAll(['complete', 'both', 'receipt', 'sheet', 'pay']));
     expect(actions.keys, isNot(contains('cut')));
     expect(actions.keys, isNot(contains('assign')));
   });
@@ -62,29 +63,43 @@ void main() {
     final controls = <String, String>{};
     desktopControls(order, job, controls, false);
     expect(controls.containsKey('receipt'), isFalse);
+    expect(controls.containsKey('both'), isFalse);
   });
   test('Receipt excludes designs and work sheet excludes identity and pricing',
       () async {
-    Future<String> html(bool receipt, {num amount = 200}) => orderPrintHtml(
-        order: order,
-        shopName: 'Studio <A>',
-        lang: 'en',
-        workerName: 'Taylor',
-        deadline: orderDay(2),
-        receipt: receipt,
-        customer: 'CustomerXYZ',
-        currency: 'AFN',
-        paid: amount);
+    Future<String> html(bool receipt, {num amount = 200, bool both = false}) =>
+        orderPrintHtml(
+            order: order,
+            shopName: 'Studio <A>',
+            lang: 'en',
+            workerName: 'Taylor',
+            deadline: orderDay(2),
+            receipt: receipt,
+            both: both,
+            customer: 'CustomerXYZ',
+            currency: 'AFN',
+            paid: amount);
     final receipt = await html(true);
     expect(receipt, contains('AFN 750.00'));
     expect(receipt, contains('CustomerXYZ'));
-    expect(receipt, contains('size:A4 portrait'));
-    expect(receipt, contains('<option>A5</option>'));
+    expect(receipt, contains('size:A5 landscape'));
+    final combined = await html(false, both: true);
+    expect(combined, contains('size:A4 portrait'));
+    expect(combined, contains('height:140.5mm'));
+    final halves = combined.split('<article class="sheet">');
+    expect(halves.length, 2);
+    expect(halves.first, contains('CustomerXYZ'));
+    expect(halves.first, isNot(contains('Check &lt;length&gt;')));
+    expect(halves.last, contains('Check &lt;length&gt;'));
+    expect(halves.last, isNot(contains('CustomerXYZ')));
+    expect(halves.last, isNot(contains('AFN')));
+    expect(halves.last, contains('12½'));
     expect(receipt, isNot(contains('Taylor')));
     expect(await html(true, amount: 950), contains('Paid in full'));
     expect(await html(true, amount: 1000), contains('Credit'));
     expect(receipt, isNot(contains('Check &lt;length&gt;')));
     final sheet = await html(false);
+    expect(sheet, contains('size:A5 landscape'));
     expect(sheet, contains('Studio &lt;A&gt;'));
     expect(sheet, contains('Check &lt;length&gt;'));
     expect(sheet, contains('12½'));

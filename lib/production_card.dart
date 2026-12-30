@@ -61,10 +61,14 @@ class _SavedPrintBarState extends State<_SavedPrintBar> {
                       Tr('Order saved')
                     ]),
                     FilledButton.icon(
+                        onPressed: busy ? null : () => printOne('both'),
+                        icon: const Icon(Icons.print_rounded),
+                        label: const Tr('Print both')),
+                    OutlinedButton.icon(
                         onPressed: busy ? null : () => printOne('receipt'),
                         icon: const Icon(Icons.receipt_long_outlined),
                         label: const Tr('Print receipt')),
-                    FilledButton.tonalIcon(
+                    OutlinedButton.icon(
                         onPressed: busy ? null : () => printOne('sheet'),
                         icon: const Icon(Icons.print_outlined),
                         label: const Tr('Print production card')),
@@ -511,10 +515,10 @@ class _ProductionCardState extends State<ProductionCard> {
                                   for (final k in widget.actions.keys
                                       .where((k) => k != primary))
                                     OutlinedButton.icon(
-                                        icon: Icon(
-                                            ['sheet', 'receipt'].contains(k)
-                                                ? Icons.print_outlined
-                                                : Icons.arrow_forward_rounded),
+                                        icon: Icon(['both', 'sheet', 'receipt']
+                                                .contains(k)
+                                            ? Icons.print_outlined
+                                            : Icons.arrow_forward_rounded),
                                         onPressed:
                                             closing ? null : () => choose(k),
                                         label: Text(actionLabel(k))),

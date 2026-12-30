@@ -47,6 +47,7 @@ void desktopControls(
     if (actions.containsKey('complete')) actions['complete'] = 'Record return';
   }
   if (o['status'] != 'Cancelled') {
+    if (owner) actions['both'] = 'Print both';
     actions['sheet'] = 'Worker sheet';
     if (owner) actions['receipt'] = 'Customer receipt';
   }
@@ -55,8 +56,8 @@ void desktopControls(
 extension _Desktop on _WorkspaceState {
   Future<void> deskAction(RowData order, String choice) async {
     final job = jobFor(order);
-    if (choice == 'sheet' || choice == 'receipt') {
-      if (choice == 'receipt' && !owner) return;
+    if (['both', 'sheet', 'receipt'].contains(choice)) {
+      if (choice != 'sheet' && !owner) return;
       try {
         final html = await orderPrintHtml(
             order: order,
@@ -65,6 +66,7 @@ extension _Desktop on _WorkspaceState {
             workerName: employeeName(order),
             deadline: job == null ? '' : val(job, 'due_date'),
             receipt: choice == 'receipt',
+            both: choice == 'both',
             customer: customerName(order),
             currency: val(settings, 'currency'),
             paid: received(order));
@@ -92,7 +94,10 @@ extension _Desktop on _WorkspaceState {
       return;
     }
     await action(() async {
-      if(local!=null){local!.change(order['id'],choice,patch);return;}
+      if (local != null) {
+        local!.change(order['id'], choice, patch);
+        return;
+      }
       // Compare the previous state and assignee, then change the job in one write.
       var query = this
           .api
@@ -150,7 +155,7 @@ extension _Desktop on _WorkspaceState {
       if (home) return active(o);
       final text = [
         o['number'],
-        if(hybrid)'L-${val(o,'id').split('-').first.toUpperCase()}',
+        if (hybrid) 'L-${val(o, 'id').split('-').first.toUpperCase()}',
         customerName(o),
         employeeName(o),
         val(o, 'garment'),
