@@ -38,6 +38,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home:OrderEditor(customer:'Demo',currency:'AFN',
       measurements:const [],employees:const [],defaultUnit:'cm',
       onMeasure:(g,u,n,v)async=>{'id':'saved','unit':u,'garment':g,'created_at':'2026-12-28','values':{'qad':70},'notes':'Test note'})));
+    expect(find.text('Save measurements before continuing.'),findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton,'Next')).onPressed,isNull);
     await tester.tap(find.text('New measurements'));
     await tester.pumpAndSettle();
     expect(find.textContaining('2026-12-28'),findsOneWidget);
@@ -45,6 +47,7 @@ void main() {
     expect(find.text('Test note'),findsOneWidget);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
+    expect(find.text('Delivery and payment'),findsOneWidget);
     expect(find.text('Assign employee (optional)'),findsNothing);
   });
 }

@@ -51,13 +51,15 @@ void main() {
       (t) async {
     await open(
         t,
-        const OrderEditor(
-            customer: 'Demo',
-            currency: 'AFN',
-            measurements: [],
-            employees: []));
-    await t.tap(find.text('Next'));
-    await t.pumpAndSettle();
+        const OrderEditor(customer: 'Demo', currency: 'AFN', measurements: [
+          {
+            'id': 'm',
+            'garment': 'Perahan Tunban',
+            'unit': 'in',
+            'values': {'qad': 34}
+          }
+        ], employees: []));
+    expect(find.text('Delivery and payment'), findsOneWidget);
     await t.enterText(find.byType(TextFormField).first, '3');
     await t.pumpAndSettle();
     await t.pageBack();

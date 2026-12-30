@@ -11,7 +11,7 @@ class StyleField {
 const styleFields = <StyleField>[
   StyleField('fit', [
     'Fit',
-    'اندازه / فټ',
+    'د جامو تنګوالی',
     'اندازه'
   ], {
     'regular': ['Regular', 'عادي', 'معمولی'],
@@ -26,8 +26,8 @@ const styleFields = <StyleField>[
     'round': ['Round', 'ګرده', 'گرد'],
     'stand': ['Stand collar', 'ولاړه غاړه', 'یخن ایستاده'],
     'shirt': ['Shirt collar', 'د کمیس غاړه', 'یخن پیراهن'],
-    'card_standard': ['Classic collar', 'عام کالر', 'عام کالر'],
-    'card_shahi': ['Shahi collar', 'شاهي کالر', 'شاهی کالر'],
+    'card_standard': ['Classic collar', 'ساده غاړه', 'یخن ساده'],
+    'card_shahi': ['Shahi collar', 'شاهي غاړه', 'یخن شاهی'],
     'card_hindi': ['Hindi collar', 'هندي غاړه', 'یخن هندی'],
     'card_qasimi': ['Qasimi collar', 'قاسمي غاړه', 'یخن قاسمی']
   }),
@@ -38,9 +38,9 @@ const styleFields = <StyleField>[
   ], {
     'plain': ['Plain opening', 'ساده', 'ساده'],
     'button': ['Button cuff', 'تڼۍ لرونکی', 'دکمه دار'],
-    'card_round': ['Round cuff', 'ګول کف', 'کف گرد'],
-    'card_patti': ['Band cuff', 'پټۍ کف', 'پټی کف'],
-    'card_round_patti': ['Round band cuff', 'پټۍ کف ګول', 'پټی کف گرد']
+    'card_round': ['Round cuff', 'ګرده خوله', 'کف گرد'],
+    'card_patti': ['Band cuff', 'پټۍ لرونکې خوله', 'کف نواردار'],
+    'card_round_patti': ['Round band cuff', 'ګرده پټۍ', 'کف نواردار گرد']
   }),
   StyleField('pockets', [
     'Pockets',
@@ -51,19 +51,19 @@ const styleFields = <StyleField>[
     'chest': ['Chest', 'د سینې جېب', 'جیب سینه'],
     'side': ['Side', 'د اړخ جېبونه', 'جیب بغل'],
     'both': ['Chest and side', 'سینه او اړخ', 'سینه و بغل'],
-    'card_double': ['Double pocket', 'ډبل جیب', 'جیب دبل']
+    'card_double': ['Double pocket', 'دوه جېبونه', 'دو جیب']
   }),
   StyleField('placket', [
     'Placket',
     'پټۍ',
-    'پټی'
+    'نوار پیش‌روی'
   ], {
     'plain': ['Plain', 'ساده', 'ساده'],
     'hidden': ['Hidden buttons', 'پټې تڼۍ', 'دکمه پنهان'],
     'decorated': ['Decorated', 'سینګار شوې', 'تزئینی'],
-    'card_am': ['Standard band', 'عام بین', 'عام بین'],
-    'card_inch': ['Inch band', 'انچ بین', 'انچ بین'],
-    'card_tri': ['Tri band', 'تري بین', 'تری بین']
+    'card_am': ['Standard band', 'عادي پټۍ', 'نوار معمولی'],
+    'card_inch': ['Inch band', 'یو انچه پټۍ', 'نوار یک‌انچی'],
+    'card_tri': ['Tri band', 'درې‌ګونې پټۍ', 'نوار سه‌گانه']
   }),
   StyleField('waistband', [
     'Trouser waistband',
@@ -72,55 +72,55 @@ const styleFields = <StyleField>[
   ], {
     'drawstring': ['Drawstring', 'پرتوګاښ', 'بند تنبان'],
     'elastic': ['Elastic', 'کش', 'کش'],
-    'fitted': ['Fitted', 'فټ', 'اندازه']
+    'fitted': ['Fitted', 'برابره', 'اندازه']
   }),
   StyleField('hem', [
     'Hem',
-    'دامن',
+    'لمن',
     'دامن'
   ], {
-    'round': ['Rounded hem', 'ګول دامن', 'دامن گرد'],
-    'square': ['Square hem', 'دامن چهار کنج', 'دامن چهار کنج']
+    'round': ['Rounded hem', 'ګرده لمن', 'دامن گرد'],
+    'square': ['Square hem', 'څلورګوټې لمن', 'دامن چهارگوش']
   }),
   StyleField('sleeve', [
     'Sleeve style',
-    'استین',
+    'لستوڼی',
     'آستین'
   ], {
-    'card_slit': ['Slit sleeve', 'چاک پټۍ استین', 'چاک پټی آستین'],
-    'card_closed': ['Closed sleeve', 'بنده کو استین', 'بنده کو آستین'],
-    'card_round': ['Round sleeve', 'ګول استین', 'آستین گرد']
+    'card_slit': ['Slit sleeve', 'چاک لرونکی لستوڼی', 'آستین چاک‌دار'],
+    'card_closed': ['Closed sleeve', 'تړلی لستوڼی', 'آستین بسته'],
+    'card_round': ['Round sleeve', 'ګرد لستوڼی', 'آستین گرد']
   }),
   StyleField('front_length', [
     'Card front options',
-    'د بین ډول',
-    'نوع بین'
+    'د پټۍ ډول',
+    'نوع نوار'
   ], {
-    'card_full': ['Full band', 'پول بین', 'پول بین'],
-    'card_half': ['Half band', 'هاف بین', 'هاف بین'],
-    'card_nim': ['Nim band', 'نیم بین', 'نیم بین']
+    'card_full': ['Full band', 'بشپړه پټۍ', 'نوار کامل'],
+    'card_half': ['Half band', 'نیمه پټۍ', 'نوار نیمه'],
+    'card_nim': ['Nim band', 'نیم بند', 'نیم‌بند']
   }),
   StyleField('thread', [
     'Thread option',
     'تار',
     'نخ'
   ], {
-    'shiny': ['Shiny thread', 'چمک تار', 'نخ براق']
+    'shiny': ['Shiny thread', 'ځلېدونکی تار', 'نخ براق']
   }),
   StyleField('stitch', [
     'Stitch option',
-    'سلایي',
+    'ګنډنه',
     'دوخت'
   ], {
-    'single': ['Single stitch', 'سینگل سلایي', 'دوخت سینگل']
+    'single': ['Single stitch', 'یوه ګنډنه', 'دوخت یک‌ردیفه']
   }),
   StyleField('card_pattern', [
     'Card pattern',
     'د کارت نمونه',
     'الگوی کارت'
   ], {
-    'arch': ['Card pattern A', 'د کارت نمونه A', 'الگوی کارت A'],
-    'trouser': ['Card pattern B', 'د کارت نمونه B', 'الگوی کارت B']
+    'arch': ['Card pattern A', 'د کارت نمونه الف', 'الگوی کارت الف'],
+    'trouser': ['Card pattern B', 'د کارت نمونه ب', 'الگوی کارت ب']
   }),
 ];
 int styleLanguage(String lang) => lang == 'ps'

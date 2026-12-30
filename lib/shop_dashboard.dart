@@ -319,14 +319,60 @@ class ShopHome extends StatelessWidget {
   }
 }
 
+// One completion per order. Delivery never changes the date of the return.
+List<RowData> attachReportHistory(List<RowData> orders, List<RowData> items) {
+  final byOrder = <Object, List<RowData>>{};
+  for (final item in items) {
+    final id = item['order_id'];
+    if (id != null)
+      (byOrder[id] ??= []).addAll(
+          rows(item['jobs'] ?? []).where((j) => j['state'] != 'cancelled'));
+  }
+  return orders.map<RowData>((o) {
+    final work = byOrder[o['id']] ?? <RowData>[];
+    DateTime? completed;
+    Object? credited;
+    var complete = work.isNotEmpty;
+    for (final job in work) {
+      DateTime? latest;
+      if (job['state'] == 'approved') {
+        for (final h in rows(job['job_history'] ?? [])) {
+          if (h['state'] != 'approved') continue;
+          final dt = DateTime.tryParse(val(h, 'changed_at'));
+          if (dt != null && (latest == null || dt.isAfter(latest))) {
+            latest = dt;
+            credited = h['employee_id'];
+          }
+        }
+      }
+      if (latest == null) {
+        complete = false;
+        continue;
+      }
+      if (completed == null || latest.isAfter(completed)) completed = latest;
+    }
+    return {
+      ...o,
+      'completed_at': complete ? completed?.toIso8601String() : null,
+      'credited_to': credited,
+      'simple': o['simple'] != false && work.length <= 1,
+      if (work.length == 1) 'worker_due': work.single['due_date'],
+    };
+  }).toList();
+}
+
 class ShopReportData {
   final List<RowData> placed = [];
   final Map<String, int> statuses = {};
   final List<int> bins = [];
   final List<String> dates = [];
   final completedBy = <Object, int>{};
-  int shared = 0, unassigned = 0;
+  int shared = 0, unassigned = 0, finished = 0, undated = 0;
+  final assigned = <Object, int>{}, late = <Object, int>{};
   int garments = 0;
+  final paid = <dynamic, num>{};
+  final periodPaid = <dynamic, num>{};
+  final lastPayment = <dynamic, DateTime>{};
   num received = 0, value = 0, owed = 0;
   ShopReportData(
       List<RowData> orders, List<RowData> payments, int days, DateTime now) {
@@ -341,32 +387,52 @@ class ShopReportData {
 
     bool included(DateTime? d) =>
         start == null || (d != null && !d.isBefore(start) && !d.isAfter(end));
-    final paid = <dynamic, num>{};
     for (final p in payments) {
       final amount = money(p['amount']);
       paid[p['order_id']] = (paid[p['order_id']] ?? 0) + amount;
-      if (included(when(p, 'paid_at'))) received += amount;
+      final date = when(p, 'paid_at');
+      if (included(date)) {
+        received += amount;
+        final id = p['order_id'];
+        periodPaid[id] = (periodPaid[id] ?? 0) + amount;
+        if (date != null &&
+            (lastPayment[id] == null || date.isAfter(lastPayment[id]!)))
+          lastPayment[id] = date;
+      }
     }
     final dateList = <DateTime>[];
+    final today = now.toIso8601String().substring(0, 10);
     for (final o in orders) {
+      final status = shopStatus(o);
+      final person = o['employee_id'];
+      if (o['status'] == 'Ready' || o['status'] == 'Delivered') {
+        final date = when(o, 'completed_at');
+        if (date == null) undated++;
+        if (included(date)) {
+          finished++;
+          final id = o.containsKey('credited_to') ? o['credited_to'] : person;
+          if (o['simple'] == false) {
+            shared++;
+          } else if (id == null) {
+            unassigned++;
+          } else {
+            completedBy[id] = (completedBy[id] ?? 0) + 1;
+          }
+        }
+      } else if (status != 'Cancelled' &&
+          person != null &&
+          o['simple'] != false) {
+        assigned[person] = (assigned[person] ?? 0) + 1;
+        final due = val(o, 'worker_due');
+        if (due.isNotEmpty && due.compareTo(today) < 0)
+          late[person] = (late[person] ?? 0) + 1;
+      }
       final d = when(o, 'created_at');
       if (!included(d)) continue;
       placed.add(o);
       if (d != null) dateList.add(d);
-      final status = shopStatus(o);
       statuses[status] = (statuses[status] ?? 0) + 1;
       if (status == 'Cancelled') continue;
-      if (o['status'] == 'Ready' || o['status'] == 'Delivered') {
-        final id = o['employee_id'];
-        // v03_orders returns only the first job for multi-job orders.
-        if (o['simple'] == false) {
-          shared++;
-        } else if (id == null) {
-          unassigned++;
-        } else {
-          completedBy[id] = (completedBy[id] ?? 0) + 1;
-        }
-      }
       garments += money(o['quantity']).toInt();
       final price = money(o['price']);
       value += price;
@@ -396,11 +462,17 @@ class ShopReports extends StatefulWidget {
   const ShopReports(
       {super.key,
       required this.orders,
+      this.customerNames,
+      this.onBalances,
+      this.onHistory,
       this.employees = const [],
       required this.payments,
       required this.currency});
   final List<RowData> orders;
   final List<RowData> employees;
+  final Map<dynamic, String>? customerNames;
+  final VoidCallback? onBalances;
+  final ValueChanged<dynamic>? onHistory;
   final List<RowData>? payments;
   final String currency;
   @override
@@ -409,6 +481,7 @@ class ShopReports extends StatefulWidget {
 
 class _ShopReportsState extends State<ShopReports> {
   int days = 7;
+  int shown = 8;
   int? selected;
   @override
   Widget build(BuildContext context) {
@@ -451,180 +524,450 @@ class _ShopReportsState extends State<ShopReports> {
         ]));
     String cash(num n) => '${widget.currency} ${n.toStringAsFixed(2)}';
     String short(String s) => s.substring(5, 10).replaceAll('-', '/');
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Tr('Reports',
-          style: t.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
-      const SizedBox(height: 12),
-      Wrap(spacing: 8, runSpacing: 4, children: [
-        for (final range in const {
-          7: 'Last 7 days',
-          30: 'Last 30 days',
-          0: 'All time'
-        }.entries)
-          ChoiceChip(
-              showCheckmark: false,
-              label: Tr(range.value),
-              selected: days == range.key,
-              onSelected: (_) => setState(() {
-                    days = range.key;
-                    selected = null;
-                  }))
+
+    final activity = panel([
+      Row(children: [
+        Expanded(child: Tr('Orders placed', style: t.titleMedium)),
+        Text('${data.placed.length}',
+            style: t.headlineMedium
+                ?.copyWith(color: c.primary, fontWeight: FontWeight.w800))
       ]),
-      panel([
-        Row(children: [
-          Expanded(child: Tr('Orders placed', style: t.titleMedium)),
-          Text('${data.placed.length}',
-              style: t.headlineMedium
-                  ?.copyWith(color: c.primary, fontWeight: FontWeight.w800))
-        ]),
-        if (data.placed.isEmpty) ...[
-          const SizedBox(height: 16),
-          const Tr('No orders yet')
-        ] else ...[
-          const SizedBox(height: 10),
-          Directionality(
-              textDirection: TextDirection.ltr,
-              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                for (int i = 0; i < data.bins.length; i++)
-                  Expanded(
-                      child: Semantics(
-                          button: true,
-                          label: data.dates[i],
-                          selected: pick == i,
-                          child: InkWell(
-                              onTap: () => setState(
-                                  () => selected = pick == i ? null : i),
-                              child: Column(children: [
-                                SizedBox(
-                                    height: 122,
-                                    child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.end,
-                                        children: [
-                                          FittedBox(
-                                              child: Text('${data.bins[i]}',
-                                                  style: t.labelLarge)),
-                                          const SizedBox(height: 5),
-                                          TweenAnimationBuilder<double>(
-                                              key: ValueKey('$days-$i'),
-                                              tween: Tween(
-                                                  begin: 0.0,
-                                                  end: data.bins[i] / peak),
-                                              duration: duration,
-                                              curve: Curves.easeOutCubic,
-                                              builder: (_, v, child) =>
-                                                  Container(
-                                                      width: 23,
-                                                      height: 4 + v * 74,
-                                                      decoration: BoxDecoration(
-                                                          borderRadius:
-                                                              BorderRadius
-                                                                  .circular(6),
-                                                          color: data.bins[i] ==
-                                                                  0
-                                                              ? c.outlineVariant
-                                                              : pick == null ||
-                                                                      pick == i
-                                                                  ? c.primary
-                                                                  : c.secondaryContainer)))
-                                        ])),
-                                const SizedBox(height: 8),
-                                FittedBox(
-                                    child: Text(short(data.dates[i]),
-                                        style: t.labelSmall))
-                              ]))))
-              ])),
-          const SizedBox(height: 10),
-          Text(
-              pick == null
-                  ? '${data.dates.first.substring(0, 10)} – ${data.dates.last.substring(data.dates.last.length - 10)}'
-                  : '${data.dates[pick]}  ·  ${data.bins[pick]}',
-              textDirection: TextDirection.ltr,
-              textAlign: TextAlign.center,
-              style: t.bodySmall),
-          const Divider(height: 24),
-          line('Garments ordered', '${data.garments}'),
-        ]
-      ]),
-      panel([
-        Tr('Completed orders by employee',
-            style: t.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 4),
-        Tr('Based on orders placed in this period', style: t.bodySmall),
+      if (data.placed.isEmpty) ...[
+        const SizedBox(height: 16),
+        const Tr('No orders yet')
+      ] else ...[
         const SizedBox(height: 10),
-        if (team.isEmpty) const Tr('No employees yet'),
-        for (final e in team)
+        Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              for (int i = 0; i < data.bins.length; i++)
+                Expanded(
+                    child: Semantics(
+                        button: true,
+                        label: data.dates[i],
+                        selected: pick == i,
+                        child: Tooltip(
+                            message: data.dates[i],
+                            child: InkWell(
+                                onTap: () => setState(
+                                    () => selected = pick == i ? null : i),
+                                child: Column(children: [
+                                  SizedBox(
+                                      height: 122,
+                                      child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.end,
+                                          children: [
+                                            FittedBox(
+                                                child: Text('${data.bins[i]}',
+                                                    style: t.labelLarge)),
+                                            const SizedBox(height: 5),
+                                            TweenAnimationBuilder<double>(
+                                                key: ValueKey('$days-$i'),
+                                                tween: Tween(
+                                                    begin: 0.0,
+                                                    end: data.bins[i] / peak),
+                                                duration: duration,
+                                                curve: Curves.easeOutCubic,
+                                                builder: (_, v, child) => Container(
+                                                    width: 23,
+                                                    height: 4 + v * 74,
+                                                    decoration: BoxDecoration(
+                                                        borderRadius: BorderRadius.circular(6),
+                                                        color: data.bins[i] == 0
+                                                            ? c.outlineVariant
+                                                            : pick == null || pick == i
+                                                                ? c.primary
+                                                                : c.secondaryContainer)))
+                                          ])),
+                                  const SizedBox(height: 8),
+                                  FittedBox(
+                                      child: Text(short(data.dates[i]),
+                                          style: t.labelSmall))
+                                ])))))
+            ])),
+        const SizedBox(height: 10),
+        Text(
+            pick == null
+                ? '${data.dates.first.substring(0, 10)} – ${data.dates.last.substring(data.dates.last.length - 10)}'
+                : '${data.dates[pick]}  ·  ${data.bins[pick]}',
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.center,
+            style: t.bodySmall),
+        const Divider(height: 24),
+        line('Garments ordered', '${data.garments}'),
+      ]
+    ]);
+    final hues = [
+      c.primary,
+      const Color(0xff7997ed),
+      const Color(0xff27b49e),
+      const Color(0xffad84df),
+      const Color(0xff70b4d2),
+      const Color(0xffecac54),
+      c.error
+    ];
+    const labels = [
+      'New',
+      'In progress',
+      'Completed',
+      'Awaiting collection',
+      'Delivered',
+      'On hold',
+      'Cancelled'
+    ];
+    final breakdown = panel([
+      Tr('Current status', style: t.titleMedium),
+      Tr('Based on orders placed in this period',
+          style: t.bodySmall?.copyWith(color: c.onSurfaceVariant)),
+      const SizedBox(height: 14),
+      Center(
+          child: SizedBox.square(
+              dimension: 124,
+              child: Stack(alignment: Alignment.center, children: [
+                SizedBox.square(
+                    dimension: 108,
+                    child: CircularProgressIndicator(
+                        value: 1,
+                        strokeWidth: 12,
+                        color: c.surfaceContainerHighest)),
+                if (data.placed.isNotEmpty)
+                  for (int i = 0; i < labels.length; i++)
+                    if (data.statuses.containsKey(labels[i]))
+                      Transform.rotate(
+                          angle: 6.283185307 *
+                              labels.take(i).fold<int>(
+                                  0, (a, s) => a + (data.statuses[s] ?? 0)) /
+                              data.placed.length,
+                          child: SizedBox.square(
+                              dimension: 108,
+                              child: CircularProgressIndicator(
+                                  value: data.statuses[labels[i]]! /
+                                      data.placed.length,
+                                  strokeWidth: 12,
+                                  backgroundColor: Colors.transparent,
+                                  color: hues[i]))),
+                Text('${data.placed.length}',
+                    style:
+                        t.headlineSmall?.copyWith(fontWeight: FontWeight.bold))
+              ]))),
+      const SizedBox(height: 12),
+      if (data.placed.isEmpty) const Tr('No orders yet'),
+      for (int i = 0; i < labels.length; i++)
+        if (data.statuses.containsKey(labels[i]))
           Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(children: [
+                CircleAvatar(radius: 5, backgroundColor: hues[i]),
+                const SizedBox(width: 9),
+                Expanded(child: Tr(labels[i])),
+                Text('${data.statuses[labels[i]]}', style: t.titleSmall)
+              ]))
+    ]);
+    Widget metric(String label, String amount, IconData icon, Color tone) =>
+        Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: c.outlineVariant.withAlpha(140))),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
                 CircleAvatar(
                     radius: 17,
-                    backgroundColor: c.primaryContainer,
-                    child: Icon(Icons.person_outline,
-                        size: 20, color: c.onPrimaryContainer)),
-                const SizedBox(width: 12),
-                Expanded(child: Text(val(e, 'name'), style: t.titleSmall)),
-                const SizedBox(width: 8),
-                Text('${count(e)}',
-                    key: ValueKey('finished-${e["id"]}'),
-                    style: t.titleLarge?.copyWith(
-                        color: c.primary, fontWeight: FontWeight.bold)),
-              ])),
-        if (data.unassigned > 0) line('Unassigned', '${data.unassigned}'),
-        if (data.shared > 0) line('Multiple jobs', '${data.shared}'),
-        if (missing > 0) line('Employee unavailable', '$missing'),
-      ]),
-      if (widget.payments != null)
-        panel([
-          Tr('Payment summary', style: t.titleMedium),
-          const SizedBox(height: 12),
-          Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                  color: c.primaryContainer,
-                  borderRadius: BorderRadius.circular(14)),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Tr('Payments received',
-                        style: TextStyle(color: c.onPrimaryContainer)),
-                    const SizedBox(height: 5),
-                    Text(cash(data.received),
-                        textDirection: TextDirection.ltr,
-                        style: t.headlineSmall?.copyWith(
-                            color: c.onPrimaryContainer,
-                            fontWeight: FontWeight.bold))
-                  ])),
-          const SizedBox(height: 8),
-          line('Order value', cash(data.value)),
-          line('Still owed', cash(data.owed)),
-          const Divider(height: 20),
-          Tr('Report basis',
-              style: t.bodySmall?.copyWith(color: c.onSurfaceVariant)),
+                    backgroundColor: tone.withAlpha(25),
+                    child: Icon(icon, color: tone, size: 18)),
+                const SizedBox(width: 9),
+                Expanded(
+                    child: Tr(label,
+                        style:
+                            t.labelLarge?.copyWith(color: c.onSurfaceVariant)))
+              ]),
+              const SizedBox(height: 12),
+              SizedBox(
+                  height: 32,
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(amount,
+                          textDirection: TextDirection.ltr,
+                          style: t.headlineSmall
+                              ?.copyWith(fontWeight: FontWeight.w700))))
+            ]));
+    final metrics = [
+      metric('Orders placed', '${data.placed.length}',
+          Icons.receipt_long_outlined, c.primary),
+      metric('Orders completed', '${data.finished}', Icons.task_alt_rounded,
+          c.tertiary),
+      if (widget.payments != null) ...[
+        metric('Payments received', cash(data.received),
+            Icons.account_balance_wallet_outlined, c.primary),
+        metric('Still owed', cash(data.owed), Icons.pending_actions_outlined,
+            data.owed > 0 ? Colors.orange.shade700 : c.outline)
+      ]
+    ];
+    final staff = panel([
+      Tr('Completed orders by employee',
+          style: t.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 6),
+      Tr('Returns in this period. Assigned and overdue show current work.',
+          style: t.bodySmall?.copyWith(color: c.onSurfaceVariant)),
+      const SizedBox(height: 14),
+      if (team.isEmpty)
+        const Tr('No employees yet')
+      else ...[
+        Row(children: [
+          for (final key in ['Employee', 'Assigned', 'Completed', 'Overdue'])
+            Expanded(
+                flex: key == 'Employee' ? 4 : 3,
+                child: Tr(key,
+                    textAlign:
+                        key == 'Employee' ? TextAlign.start : TextAlign.center,
+                    style: t.labelMedium?.copyWith(color: c.onSurfaceVariant)))
         ]),
-      if (data.placed.isNotEmpty)
-        panel([
-          Tr('Current status', style: t.titleMedium),
-          for (final status in [
-            'New',
-            'In progress',
-            'Completed',
-            'Awaiting collection',
-            'Delivered',
-            'On hold',
-            'Cancelled'
+        for (final e in team) ...[
+          const Divider(height: 20),
+          Row(children: [
+            Expanded(flex: 4, child: Text(val(e, 'name'), style: t.titleSmall)),
+            Expanded(
+                flex: 3,
+                child: Text('${data.assigned[e["id"]] ?? 0}',
+                    textAlign: TextAlign.center)),
+            Expanded(
+                flex: 3,
+                child: Text('${count(e)}',
+                    key: ValueKey('finished-${e["id"]}'),
+                    textAlign: TextAlign.center,
+                    style: t.titleMedium?.copyWith(
+                        color: c.primary, fontWeight: FontWeight.bold))),
+            Expanded(
+                flex: 3,
+                child: Text('${data.late[e["id"]] ?? 0}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: data.late.containsKey(e['id'])
+                            ? c.error
+                            : c.onSurfaceVariant)))
           ])
-            if (data.statuses.containsKey(status)) ...[
-              line(status, '${data.statuses[status]}'),
-              LinearProgressIndicator(
-                  value: data.statuses[status]! / data.placed.length,
-                  minHeight: 7,
-                  borderRadius: BorderRadius.circular(8),
-                  color: status == 'Cancelled' ? c.error : c.primary,
-                  backgroundColor: c.surfaceContainerHighest),
-              const SizedBox(height: 6)
-            ]
-        ])
+        ]
+      ],
+      if (data.unassigned > 0) line('Unassigned', '${data.unassigned}'),
+      if (data.shared > 0) line('Multiple jobs', '${data.shared}'),
+      if (missing > 0) line('Employee unavailable', '$missing'),
+      if (data.undated > 0)
+        line('Undated returns in all time only', '${data.undated}')
     ]);
+    final book = PaymentBook(widget.orders, widget.payments ?? [], dateNow());
+    Widget customerPayments() {
+      final placedIds = data.placed.map((o) => o['id']).toSet();
+      final rows = widget.orders
+          .where((o) =>
+              data.periodPaid.containsKey(o['id']) ||
+              (placedIds.contains(o['id']) && shopStatus(o) != 'Cancelled'))
+          .toList();
+      String stamp(RowData o) =>
+          data.lastPayment[o['id']]?.toIso8601String() ?? '';
+      rows.sort((a, b) {
+        final byPayment = stamp(b).compareTo(stamp(a));
+        return byPayment != 0
+            ? byPayment
+            : val(b, 'created_at').compareTo(val(a, 'created_at'));
+      });
+      Widget entry(RowData o) {
+        final id = o['id'];
+        final total = money(o['price']);
+        final paid = data.paid[id] ?? 0;
+        final due = (total * 100).round() - (paid * 100).round();
+        final cancelled = shopStatus(o) == 'Cancelled';
+        final status = cancelled
+            ? 'Cancelled'
+            : due < 0
+                ? 'Credit'
+                : due == 0
+                    ? (paid == 0 ? 'No charge' : 'Paid in full')
+                    : paid > 0
+                        ? 'Partially paid'
+                        : 'Unpaid';
+        final color = cancelled
+            ? c.onSurfaceVariant
+            : due <= 0
+                ? c.primary
+                : paid > 0
+                    ? c.tertiary
+                    : c.error;
+        final date = stamp(o);
+        final customer =
+            widget.customerNames![o['customer_id']] ?? tr(context, 'Customer');
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Divider(height: 24),
+              Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  runSpacing: 6,
+                  spacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('$customer   #${val(o, 'number')}',
+                              style: t.titleSmall),
+                          if (widget.onHistory != null)
+                            IconButton(
+                                tooltip: tr(context, 'Payment history'),
+                                icon: const Icon(
+                                    Icons.account_balance_wallet_outlined,
+                                    size: 19),
+                                onPressed: () =>
+                                    widget.onHistory!(o['customer_id']))
+                        ]),
+                    Container(
+                        decoration: BoxDecoration(
+                            color: color.withAlpha(20),
+                            borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        child: Tr(status,
+                            style: t.labelMedium?.copyWith(
+                                color: color, fontWeight: FontWeight.bold)))
+                  ]),
+              const SizedBox(height: 6),
+              Wrap(spacing: 24, runSpacing: 8, children: [
+                for (final item in <String, num>{
+                  'Received in period': data.periodPaid[id] ?? 0,
+                  'Total price': total,
+                  if (!cancelled)
+                    (due < 0 ? 'Credit' : 'Current balance'): due.abs() / 100
+                }.entries)
+                  Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                            [
+                              tr(context, item.key),
+                              if (item.key == 'Received in period' &&
+                                  date.isNotEmpty)
+                                "${tr(context, 'Last payment')} ${date.substring(0, 10)}"
+                            ].join(' · '),
+                            style: t.bodySmall),
+                        Text(cash(item.value),
+                            textDirection: TextDirection.ltr,
+                            style: t.titleSmall)
+                      ])
+              ])
+            ]);
+      }
+
+      return panel([
+        Tr('Customer payments', style: t.titleMedium),
+        const SizedBox(height: 6),
+        Tr('Orders placed or paid during this period.', style: t.bodySmall),
+        if (rows.isEmpty) const Tr('No orders yet'),
+        for (final o in rows.take(shown)) entry(o),
+        if (rows.length > shown)
+          TextButton(
+              onPressed: () => setState(() => shown += 8),
+              child: const Tr('Show more orders'))
+      ]);
+    }
+
+    final moneyPanel = panel([
+      Tr('Payment summary', style: t.titleMedium),
+      const SizedBox(height: 10),
+      line('Order value', cash(data.value)),
+      line('Payments received', cash(data.received)),
+      line('Still owed', cash(data.owed)),
+      const Divider(height: 20),
+      Tr('Order value and balances cover orders placed in this period. Receipts use the payment date.',
+          style: t.bodySmall?.copyWith(color: c.onSurfaceVariant)),
+    ]);
+    return LayoutBuilder(builder: (_, box) {
+      final wide = box.maxWidth >= 800;
+      Widget pair(Widget left, Widget right) => wide
+          ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 3, child: left),
+              const SizedBox(width: 14),
+              Expanded(flex: 2, child: right)
+            ])
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [left, right]);
+      final cols = wide
+          ? metrics.length
+          : box.maxWidth >= 420
+              ? 2
+              : 1;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 10,
+            children: [
+              Tr('Reports',
+                  style:
+                      t.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
+              Wrap(spacing: 7, runSpacing: 4, children: [
+                for (final range in const {
+                  1: 'Today',
+                  7: 'Last 7 days',
+                  30: 'Last 30 days',
+                  0: 'All time'
+                }.entries)
+                  ChoiceChip(
+                      showCheckmark: false,
+                      label: Tr(range.value),
+                      selected: days == range.key,
+                      onSelected: (_) => setState(() {
+                            days = range.key;
+                            shown = 8;
+                            selected = null;
+                          }))
+              ])
+            ]),
+        const SizedBox(height: 16),
+        Wrap(spacing: 12, runSpacing: 12, children: [
+          for (final tile in metrics)
+            SizedBox(
+                width: (box.maxWidth - 12 * (cols - 1)) / cols, child: tile)
+        ]),
+        if (widget.onBalances != null)
+          panel([
+            Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 16,
+                runSpacing: 12,
+                children: [
+                  Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Tr('Collected today', style: t.titleSmall),
+                        Text(
+                            cash(book.today.values
+                                    .fold<int>(0, (a, b) => a + b) /
+                                100),
+                            style: t.headlineSmall?.copyWith(
+                                color: c.primary, fontWeight: FontWeight.bold)),
+                        Wrap(spacing: 16, runSpacing: 4, children: [
+                          for (final e in book.today.entries)
+                            Text(
+                                '${tr(context, e.key)}  ${cash(e.value / 100)}',
+                                style: t.bodySmall)
+                        ])
+                      ]),
+                  OutlinedButton.icon(
+                      onPressed: widget.onBalances,
+                      icon: const Icon(Icons.account_balance_wallet_outlined),
+                      label: Text(
+                          "${tr(context, 'Outstanding balances')} · ${tr(context, 'All time')}  ${cash(book.outstanding.values.fold<int>(0, (a, b) => a + b) / 100)}"))
+                ])
+          ]),
+        pair(activity, breakdown),
+        if (widget.payments != null) pair(staff, moneyPanel) else staff,
+        if (widget.payments != null && widget.customerNames != null)
+          customerPayments()
+      ]);
+    });
   }
 }

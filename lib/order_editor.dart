@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'draft_guard.dart';
+import 'order_measurement.dart';
 import 'package:flutter/material.dart';
 import 'localisation.dart';
 import 'garment_preferences.dart';
@@ -39,7 +40,8 @@ class OrderEditor extends StatefulWidget{
  final String defaultUnit;
  final Future<OrderRow?> Function(String,String,String,Map)? onMeasure;
  final Future<void> Function(OrderRow)? onSave;
- const OrderEditor({super.key,this.onSave,this.defaultUnit='in',this.onMeasure,required this.customer,required this.currency,required this.measurements,required this.employees});
+ final Widget Function(OrderRow,bool,int)? measurementCard;
+ const OrderEditor({super.key,this.measurementCard,this.onSave,this.defaultUnit='in',this.onMeasure,required this.customer,required this.currency,required this.measurements,required this.employees});
  @override State<OrderEditor> createState()=>_OrderEditorState();
 }
 class _OrderEditorState extends State<OrderEditor>{
@@ -51,16 +53,18 @@ class _OrderEditorState extends State<OrderEditor>{
  final notes=TextEditingController();
  DateTime due=DateUtils.dateOnly(DateTime.now());
  String? measurement,employee;
- late final versions=List<OrderRow>.of(widget.measurements);
+ late final versions=widget.measurements.where(usableFitting).toList();
  bool measuring=false;
  Future<void> takeMeasurements()async{
    if(measuring||widget.onMeasure==null)return;
    setState(()=>measuring=true);
    try{
+     final fresh=widget.measurementCard!=null && versions.isNotEmpty;
      final current=chosen;
-     final result=await widget.onMeasure!(garment.text,current?['unit']?.toString()??widget.defaultUnit,
-       StyleNote(notes.text,preferences).encode(),(current?['values'] as Map?)??{});
+     final result=await widget.onMeasure!(garment.text,fresh?widget.defaultUnit:current?['unit']?.toString()??widget.defaultUnit,
+       fresh?'':StyleNote(notes.text,preferences).encode(),fresh?{}:(current?['values'] as Map?)??{});
      if(!mounted||result==null)return;
+     if(!usableFitting(result)){message('Save measurements before continuing.');return;}
      setState((){
        versions.insert(0,result);
        selectMeasurement(orderValue(result,'id'));
@@ -76,7 +80,7 @@ class _OrderEditorState extends State<OrderEditor>{
  OrderRow? get chosen=>versions.where((r)=>r['id']==measurement).firstOrNull;
  @override void didChangeDependencies(){
  super.didChangeDependencies();
- if(!initialised){initialised=true;if(versions.isNotEmpty){selectMeasurement(orderValue(versions.first,'id'));step=1;}original=draft;}
+ if(!initialised){initialised=true;if(versions.isNotEmpty){selectMeasurement(orderValue(versions.first,'id'));if(widget.measurementCard==null)step=1;}original=draft;}
  }
  late final Map<String,Object?> original;
  Map<String,Object?> get draft=>{
@@ -140,6 +144,11 @@ class _OrderEditorState extends State<OrderEditor>{
  }
  Future<void> proceed()async{
  if(closing||measuring)return;
+ if(!usableFitting(chosen)){
+   setState(()=>step=0);
+   message('Save measurements before continuing.');
+   return;
+ }
  if(step==0&&garment.text.trim().isEmpty){message('Required');return;}
  if(step==1&&problem!=null){message(problem!);return;}
  if(step<2){FocusScope.of(context).unfocus();setState(()=>step++);return;}
@@ -176,11 +185,14 @@ class _OrderEditorState extends State<OrderEditor>{
  ]),
  const SizedBox(height:16),
  if(step==0)...[
+ if(record==null)Padding(padding:const EdgeInsets.only(bottom:12),child:Tr('Save measurements before continuing.',style:Theme.of(context).textTheme.titleMedium)),
  if(widget.onMeasure!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:OutlinedButton.icon(
    onPressed:measuring?null:takeMeasurements,icon:const Icon(Icons.straighten),label:const Tr('New measurements'))),
- if(versions.isNotEmpty)DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in versions)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${recordStamp(r)}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
+ if(versions.isNotEmpty)DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement,isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[for(final r in versions)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${recordStamp(r)}'))],onChanged:(v){if(v!=null)setState(()=>selectMeasurement(v));}),
  const SizedBox(height:12),
- if(record!=null)Card(child:ExpansionTile(shape:const RoundedRectangleBorder(),collapsedShape:const RoundedRectangleBorder(),title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
+ if(record!=null && widget.measurementCard!=null)
+   widget.measurementCard!({...record,'notes':StyleNote(notes.text,preferences).encode()},record==versions.first,versions.length-versions.indexOf(record))
+ else if(record!=null)Card(child:ExpansionTile(shape:const RoundedRectangleBorder(),collapsedShape:const RoundedRectangleBorder(),title:const Tr('Measurements'),subtitle:Text('${(record['values'] as Map? ?? {}).length} · ${tr(context,orderValue(record,'unit'))}'),children:[for(final e in (record['values'] as Map? ?? {}).entries)ListTile(dense:true,title:Text(measurementLabel(lang,e.key.toString())),trailing:Text(e.value.toString()))])),
  Padding(padding:const EdgeInsets.only(bottom:12),child:InputDecorator(decoration:InputDecoration(labelText:tr(context,'Garment')),child:Tr(garment.text))),
  StylePreferences(lang:lang,values:preferences,initiallyExpanded:editingDesign||(record==null&&widget.onMeasure==null),onChanged:(key,value)=>setState((){if(value.isEmpty){preferences.remove(key);}else{preferences[key]=value;}})),
  field(notes,'Instructions',lines:4),
@@ -206,6 +218,10 @@ class _OrderEditorState extends State<OrderEditor>{
  if(problem==null)Card(child:Padding(padding:const EdgeInsets.all(16),child:pair('Balance',money(balance))))
  else if(total.text.isNotEmpty)Tr(problem!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
  ]else...[
+ Wrap(spacing:8,runSpacing:4,children:[
+   ActionChip(avatar:const Icon(Icons.straighten,size:18),label:const Tr('Change measurements or design'),onPressed:()=>setState(()=>step=0)),
+   ActionChip(avatar:const Icon(Icons.edit_calendar_outlined,size:18),label:const Tr('Edit delivery and payment'),onPressed:()=>setState(()=>step=1)),
+ ]),
  section(Icons.person_outline,'Customer',[
  pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',parseOrderQuantity(quantity.text).toString()),
  pair('Due',orderDate(due)),if(selectedEmployee!=null)pair('Employee',orderValue(selectedEmployee,'name')),
@@ -228,7 +244,7 @@ class _OrderEditorState extends State<OrderEditor>{
  ],
  ])),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
  if(step>0)...[Expanded(child:OutlinedButton(onPressed:back,child:const Tr('Back'))),const SizedBox(width:12)],
- Expanded(child:FilledButton(onPressed:closing||measuring?null:proceed,child:closing?const SizedBox.square(dimension:20,child:CircularProgressIndicator(strokeWidth:2)):Tr(step==2?'Create order':'Next')))
+ Expanded(child:FilledButton(onPressed:closing||measuring||!usableFitting(record)?null:proceed,child:closing?const SizedBox.square(dimension:20,child:CircularProgressIndicator(strokeWidth:2)):Tr(step==2?'Create order':step==0&&record!=null&&widget.measurementCard!=null?'Use these measurements':'Next')))
  ]))))));
  }
 }
@@ -258,15 +274,28 @@ class ProductionProgress extends StatelessWidget{
 
 final _phoneFormatting = RegExp(r'[\s()+.\-\u200e\u200f]');
 
+// Keep the stored spelling. Only compare canonical forms for search and warnings.
+String phoneKey(String raw) {
+  final digits = normalizeOrderNumber(raw).replaceAll(_phoneFormatting, '');
+  if (!RegExp(r'^\d+$').hasMatch(digits)) return '';
+  final afghan = RegExp(r'^(?:0093|93|0)(7\d{8})$').firstMatch(digits);
+  return afghan == null ? digits : '0${afghan[1]}';
+}
+
+bool matchesPhone(String phone, String query) {
+  final key = phoneKey(query);
+  if (key.isEmpty) return false;
+  return phoneKey(phone).contains(key) ||
+      normalizeOrderNumber(phone).replaceAll(_phoneFormatting, '').contains(
+          normalizeOrderNumber(query).replaceAll(_phoneFormatting, ''));
+}
+
 bool matchesCustomer(OrderRow customer, String query) {
   final term = normalizeOrderNumber(query).toLowerCase();
   if (term.isEmpty) return true;
   final name = normalizeOrderNumber(orderValue(customer, 'name'));
   if (name.toLowerCase().contains(term)) return true;
-  final digits = term.replaceAll(_phoneFormatting, '');
-  if (!RegExp(r'^\d+$').hasMatch(digits)) return false;
-  final phone = normalizeOrderNumber(orderValue(customer, 'phone'));
-  return phone.replaceAll(_phoneFormatting, '').contains(digits);
+  return matchesPhone(orderValue(customer, 'phone'), term);
 }
 
 class WorkspaceSearchField extends StatefulWidget {

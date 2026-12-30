@@ -1,14 +1,14 @@
 [Setup]
 AppId=DotAcademy.DotTailor.Pilot
 AppName=Dot Tailor
-AppVersion=0.7.0-pilot
+AppVersion=0.8.7-pilot
 AppPublisher=Dot Academy
 DefaultDirName={localappdata}\Programs\Dot Tailor
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\build\installer
-OutputBaseFilename=Dot-Tailor-Setup-0.7.0-pilot
+OutputBaseFilename=Dot-Tailor-Setup-0.8.7-pilot
 SetupIconFile=..\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\dot_tailor.exe
 Compression=lzma2

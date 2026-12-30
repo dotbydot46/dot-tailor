@@ -5,7 +5,7 @@ import 'garment_preferences.dart';
 import 'localisation.dart';
 
 const tailorFields = [
-  ["qad", "Shirt length", "قد / اوږدوالی", "قد"],
+  ["qad", "Shirt length", "د کمیس اوږدوالی", "قد پیراهن"],
   ["astin", "Sleeve length", "لستوڼی", "آستین"],
   ["shana", "Shoulder width", "اوږه", "شانه"],
   ["yakhan", "Collar circumference", "غاړه", "یخن"],
@@ -15,11 +15,11 @@ const tailorFields = [
   ["bazu", "Upper arm circumference", "مټ", "بازو"],
   ["mori_astin", "Cuff opening", "د لستوڼي خوله", "موری آستین"],
   ["daman", "Bottom hem", "لمن", "دامن"],
-  ["patti", "Placket length", "پټۍ", "پټی"],
+  ["patti", "Placket length", "پټۍ", "نوار پیش‌روی"],
   ["chak", "Side slit", "چاک", "چاک"],
-  ["partoog_qad", "Trouser length", "د پرتوګ قد", "قد تنبان"],
-  ["pacha", "Ankle flat width", "پاېڅه", "پاچه"],
-  ["asan", "Rise", "فاق / منځ", "آسن"],
+  ["partoog_qad", "Trouser length", "د پرتوګ اوږدوالی", "قد تنبان"],
+  ["pacha", "Ankle flat width", "پایڅه", "پاچه"],
+  ["asan", "Rise", "د منځ ژوروالی", "آسن"],
   ["ran", "Thigh width", "ورون", "ران"],
   ["kamar_tunban", "Waistband circumference", "د پرتوګ ملا", "کمر تنبان"]
 ];
@@ -37,10 +37,10 @@ const measurementHelpLabels = <List<String>>[
   ["د مټ چاپېره اندازه", "اندازه دور بازو"],
   ["د لستوڼي د خولې پلنوالی", "عرض دهانه آستین"],
   ["د کمیس د لمنې پلنوالی", "عرض پایین پیراهن"],
-  ["د مخکینۍ پټۍ اوږدوالی", "طول پټی جلوی پیراهن"],
+  ["د مخکینۍ پټۍ اوږدوالی", "طول نوار پیش‌روی پیراهن"],
   ["له لمنې پورته د چاک لوړوالی", "ارتفاع چاک از دامن به بالا"],
-  ["له ملا تر پاېڅې", "از کمر تا پاچه"],
-  ["د پاېڅې هوار پلنوالی", "عرض تخت پاچه"],
+  ["له ملا تر پایڅې", "از کمر تا پاچه"],
+  ["د پایڅې هوار پلنوالی", "عرض تخت پاچه"],
   ["له ملا تر منځ پورې ژوروالی", "عمق فاق از کمر تا نشیمن"],
   ["د ورون پلنوالی", "عرض ران"],
   ["د پرتوګ د ملا چاپېره اندازه", "اندازه دور کمر تنبان"]
@@ -67,29 +67,25 @@ String measurementHelp(String lang, int index) => lang == 'en'
       ][index]
     : measurementHelpLabels[index][lang == 'ps' ? 0 : 1];
 String measurementLabel(String lang, String key) {
+  const legacy = {
+    'Neck': 'yakhan', 'Shoulder': 'shana', 'Waist': 'kamar',
+    'Arm circumference': 'bazu', 'Cuff': 'mori_astin',
+    'Thigh': 'ran', 'Ankle': 'pacha',
+  };
   for (final f in tailorFields) {
-    if (f[0] == key)
+    if (f[0] == (legacy[key] ?? key) || f[1] == key)
       return f[lang == 'ps'
           ? 2
           : lang == 'fa'
               ? 3
               : 1];
   }
-  return key;
+  return const {'Hip', 'Knee', 'Inside leg'}.contains(key)
+      ? translate(lang, key) : key;
 }
 
-// Keep the original stable database keys, even when the quick-card labels differ.
+// Quick entry and printed cards share the same field names and storage keys.
 const quickMeasurements = [0, 1, 2, 3, 4, 9, 12, 13];
-const cardLabels = {
-  0: 'قد',
-  1: 'استین',
-  2: 'تیره',
-  3: 'کالر',
-  4: 'چهاتي',
-  9: 'دامن',
-  12: 'شلوار',
-  13: 'پانچه'
-};
 num? parseMeasurement(String raw) {
   var value = raw.trim();
   const latin = '0123456789', arabic = '٠١٢٣٤٥٦٧٨٩', persian = '۰۱۲۳۴۵۶۷۸۹';
@@ -148,10 +144,12 @@ const guides = <List<double>>[
 class MeasurementStudio extends StatefulWidget {
   final String customer, unit, garment, notes;
   final Map old;
+  final bool lockGarment;
   final Future<Map<String, dynamic>> Function(Map<String, dynamic>)? onSave;
   const MeasurementStudio(
       {super.key,
       this.onSave,
+      this.lockGarment = false,
       required this.customer,
       required this.unit,
       required this.garment,
@@ -259,9 +257,7 @@ class _StudioState extends State<MeasurementStudio> {
     }
   }
 
-  String fieldName(int i) => lang == 'ps'
-      ? (cardLabels[i] ?? label(tailorFields[i]))
-      : label(tailorFields[i]);
+  String fieldName(int i) => label(tailorFields[i]);
   Widget measurementInput(int i, {bool quick = false}) => Padding(
       padding: const EdgeInsets.only(top: 10),
       child: Focus(
@@ -317,6 +313,70 @@ class _StudioState extends State<MeasurementStudio> {
             SizedBox(width: width, child: measurementInput(i, quick: true)),
         ]);
       });
+  Widget advancedGrid() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    Widget group(String title, IconData icon, List<int> fields) {
+      final count = fields
+          .where(
+              (i) => parseMeasurement(inputs[tailorFields[i][0]]!.text) != null)
+          .length;
+      return Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              border: Border.all(
+                  color: fields.contains(selected)
+                      ? colors.primary
+                      : colors.outlineVariant),
+              borderRadius: BorderRadius.circular(16)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(icon, size: 20, color: colors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Tr(title,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.bold))),
+              if (count == 3)
+                Icon(Icons.check_circle, size: 18, color: colors.primary)
+              else
+                Text('$count / 3',
+                    textDirection: TextDirection.ltr,
+                    style: theme.textTheme.labelMedium
+                        ?.copyWith(color: colors.primary))
+            ]),
+            LayoutBuilder(builder: (_, box) {
+              final cols = (box.maxWidth / (200 * scale)).floor().clamp(1, 3);
+              return Wrap(spacing: 10, runSpacing: 4, children: [
+                for (final i in fields)
+                  SizedBox(
+                      width: (box.maxWidth - 10 * (cols - 1)) / cols,
+                      child: Tooltip(
+                          message: measurementHelp(lang, i),
+                          child: measurementInput(i, quick: true)))
+              ]);
+            })
+          ]));
+    }
+
+    return LayoutBuilder(builder: (_, box) {
+      final across = box.maxWidth >= 840 * scale;
+      return Wrap(spacing: 12, runSpacing: 12, children: [
+        for (final section in [
+          group('Shirt details', Icons.checkroom_outlined, [5, 10, 11]),
+          group('Sleeve details', Icons.straighten_rounded, [6, 7, 8]),
+          group('Trouser details', Icons.content_cut_rounded, [14, 15, 16])
+        ])
+          SizedBox(
+              width: across ? (box.maxWidth - 24) / 3 : box.maxWidth,
+              child: section)
+      ]);
+    });
+  }
+
   Widget guide() {
     final t = Theme.of(context).textTheme;
     final value = inputs[tailorFields[selected][0]]!.text.trim();
@@ -440,6 +500,7 @@ class _StudioState extends State<MeasurementStudio> {
                             padding: const EdgeInsets.only(top: 12),
                             child: TextField(
                                 controller: garment,
+                                readOnly: widget.lockGarment,
                                 decoration: InputDecoration(
                                     labelText: tr(context, 'Garment')))),
                       const SizedBox(height: 14),
@@ -464,11 +525,7 @@ class _StudioState extends State<MeasurementStudio> {
                           icon: Icon(
                               advanced ? Icons.expand_less : Icons.expand_more),
                           label: const Tr('Advanced measurements')),
-                      if (advanced)
-                        for (final i
-                            in List.generate(tailorFields.length, (i) => i)
-                                .where((i) => !quickMeasurements.contains(i)))
-                          measurementInput(i),
+                      if (advanced) advancedGrid(),
                       const SizedBox(height: 12),
                       StylePreferences(
                           lang: lang,

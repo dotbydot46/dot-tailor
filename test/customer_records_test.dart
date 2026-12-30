@@ -68,6 +68,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('#14'), findsOneWidget);
   });
+  for (final lang in ['en', 'ps', 'fa']) {
+    testWidgets(
+        'wide $lang shows measurements alongside orders and keeps restricted actions hidden',
+        (tester) async {
+      await tester.binding.setSurfaceSize(Size(lang == 'ps' ? 980 : 1366, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(page(lang, records));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('profile-banner')), findsOneWidget);
+      expect(find.text('#14'), findsOneWidget);
+      expect(find.text('23½'), findsOneWidget);
+      expect(find.text('Blue thread'), findsOneWidget);
+      expect(find.text(translate(lang, 'New order')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('owner can start an order for the displayed customer',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    String? result;
+    await tester.pumpWidget(LanguageScope(
+        language: 'en',
+        child: MaterialApp(
+            home: Builder(
+                builder: (context) => TextButton(
+                    onPressed: () async {
+                      result = await Navigator.push<String>(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => CustomerRecords(
+                                  customer: const {
+                                    'name': 'Sample',
+                                    'phone': '0700000000'
+                                  },
+                                  records: records,
+                                  orders: const [],
+                                  canOrder: true)));
+                    },
+                    child: const Text('Open'))))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New order'));
+    await tester.pumpAndSettle();
+    expect(result, 'order');
+  });
   for (final lang in ['ps', 'fa']) {
     testWidgets('narrow $lang supports empty and populated history',
         (tester) async {
