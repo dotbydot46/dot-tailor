@@ -279,7 +279,8 @@ class LocalShop {
         if (_get('orders', id) != null) return;
         final m = p['m'] == null ? null : _get('measurements', p['m']);
         if (_get('customers', customer) == null ||
-            !usableFitting(m) || m?['customer_id'] != customer)
+            !usableFitting(m) ||
+            m?['customer_id'] != customer)
           throw StateError('Invalid customer or fitting');
         final assigned = p['e'] != null;
         if (assigned && _get('employees', p['e']) == null)
@@ -323,7 +324,9 @@ class LocalShop {
   void _payment(
       String request, String id, num amount, String method, bool queue) {
     if (_get('payments', request) != null) return;
-    final price = _get('orders', id)!['price'] as num;
+    final order = _get('orders', id)!;
+    if (order['status'] == 'Cancelled') throw StateError('Cancelled order');
+    final price = order['price'] as num;
     final paid = list('payments')
         .where((p) => p['order_id'] == id)
         .fold<int>(0, (s, p) => s + ((p['amount'] as num) * 100).round());
@@ -344,6 +347,104 @@ class LocalShop {
       'paid_at': _now
     });
   }
+
+  // Corrections and the original fitting are committed together, including in backups.
+  void correct(String id, RecordMap expected, RecordMap patch) =>
+      _transaction(() {
+        if (hybrid) throw StateError('Cloud corrections require sync');
+        final o = _get('orders', id)!, j = _get('jobs', id)!;
+        final paid = list('payments')
+            .where((p) => p['order_id'] == id)
+            .fold<int>(0, (s, p) => s + ((p['amount'] as num) * 100).round());
+        RecordMap version() => {
+              for (final k in [
+                'status',
+                'price',
+                'quantity',
+                'due_date',
+                'employee_id',
+                'snapshot',
+                'notes',
+                'garment'
+              ])
+                k: o[k],
+              'worker_due': j['due_date'],
+              'paid': paid / 100
+            };
+        final prior = version();
+        if (o['simple'] != true ||
+            ![
+              'New',
+              'Assigned',
+              'Cutting',
+              'Stitching',
+              'Trouser stitching',
+              'Finishing',
+              'Quality check'
+            ].contains(o['status']) ||
+            prior.keys.any((k) =>
+                jsonEncode(prior[k]) != jsonEncode(expected[k]) &&
+                prior[k] != expected[k])) throw StateError('Order changed');
+        final kind = patch['kind'];
+        if (kind == 'cancel') {
+          final reason = (patch['reason'] as String).trim();
+          if (reason.isEmpty || reason.length > 500)
+            throw StateError('Reason required');
+          o['status'] = 'Cancelled';
+          j['state'] = 'cancelled';
+        } else if (kind == 'reassign') {
+          if (j['employee_id'] == null ||
+              _get('employees', patch['employee_id'])?['active'] != true)
+            throw StateError('Invalid assignment');
+          o['employee_id'] = j['employee_id'] = patch['employee_id'];
+          j['due_date'] = patch['worker_due'];
+        } else if (kind == 'edit') {
+          final qty = patch['quantity'] as int, price = patch['price'] as num;
+          final due = patch['due_date'] as String;
+          if (qty < 1 ||
+              qty > 1000 ||
+              !price.isFinite ||
+              price < 0 ||
+              (price * 100).round() < paid ||
+              DateTime.tryParse(due) == null ||
+              (j['employee_id'] != null &&
+                  due != o['due_date'] &&
+                  due.compareTo(j['due_date'] ?? '') < 0))
+            throw StateError('Invalid correction');
+          final fit = patch['fit'];
+          if (fit != null) {
+            final record = <String, dynamic>{
+              'id': const Uuid().v4(),
+              'customer_id': o['customer_id'],
+              'garment': o['garment'],
+              'created_at': _now,
+              'unit': fit['unit'],
+              'values': fit['values'],
+              'notes': fit['notes']
+            };
+            if (!usableFitting(record)) throw StateError('Invalid fitting');
+            _put('measurements', record);
+            o['snapshot'] = record;
+            o['notes'] = fit['notes'];
+          }
+          if (o['snapshot'] == null) throw StateError('Measurements required');
+          o.addAll({'quantity': qty, 'price': price, 'due_date': due});
+        } else {
+          throw StateError('Invalid correction');
+        }
+        o['corrections'] = [
+          {
+            'kind': kind,
+            'reason': patch['reason'],
+            'at': _now,
+            'before': prior,
+            'after': version()
+          },
+          ...?o['corrections'] as List?
+        ];
+        _put('jobs', j);
+        _put('orders', o);
+      });
 
   void change(String id, String action, [RecordMap patch = const {}]) =>
       _transaction(() {

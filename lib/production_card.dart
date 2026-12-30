@@ -322,7 +322,28 @@ class _ProductionCardState extends State<ProductionCard> {
     return Scaffold(
         appBar: AppBar(
             title: Text(local('Production card', 'د ګنډلو کارت', 'کارت خیاطی')),
-            actions: const [LanguageMenu()]),
+            actions: [
+              if (widget.actions.containsKey('editOrder'))
+                IconButton(
+                    tooltip: tr(context, 'Edit order'),
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => choose('editOrder')),
+              if (widget.actions.containsKey('history'))
+                IconButton(
+                    tooltip: tr(context, 'Change history'),
+                    icon: const Icon(Icons.history),
+                    onPressed: () => choose('history')),
+              const LanguageMenu(),
+              if (widget.actions.containsKey('cancelOrder'))
+                PopupMenuButton<String>(
+                    onSelected: choose,
+                    itemBuilder: (_) => [
+                          PopupMenuItem(
+                              value: 'cancelOrder',
+                              child: Tr('Cancel order',
+                                  style: TextStyle(color: c.error)))
+                        ])
+            ]),
         body: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
@@ -491,8 +512,10 @@ class _ProductionCardState extends State<ProductionCard> {
                                                 })),
                                     ]))),
                       if (!desktop)
-                        for (final key
-                            in widget.actions.keys.where((k) => k != primary))
+                        for (final key in widget.actions.keys.where((k) =>
+                            k != primary &&
+                            !['editOrder', 'history', 'cancelOrder']
+                                .contains(k)))
                           Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: OutlinedButton(
@@ -512,8 +535,14 @@ class _ProductionCardState extends State<ProductionCard> {
                                 spacing: 10,
                                 runSpacing: 8,
                                 children: [
-                                  for (final k in widget.actions.keys
-                                      .where((k) => k != primary))
+                                  for (final k in widget.actions.keys.where(
+                                      (k) =>
+                                          k != primary &&
+                                          ![
+                                            'editOrder',
+                                            'history',
+                                            'cancelOrder'
+                                          ].contains(k)))
                                     OutlinedButton.icon(
                                         icon: Icon(['both', 'sheet', 'receipt']
                                                 .contains(k)

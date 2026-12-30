@@ -2,6 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Shirt details':['د کمیس نورې اندازې','جزئیات پیراهن'],
+ 'Sleeve details':['د لستوڼي اندازې','جزئیات آستین'],
+ 'Trouser details':['د پرتوګ نورې اندازې','جزئیات تنبان'],
+ 'Edit order':['فرمایش سم کړئ','ویرایش سفارش'],
+ 'Cancel order':['فرمایش لغوه کړئ','لغو سفارش'],
+ 'Cancellation reason':['د لغوه کولو لامل','دلیل لغو'],
+ 'Change history':['د بدلونونو تاریخچه','تاریخچه تغییرات'],
+ 'Before change':['له بدلون مخکې','پیش از تغییر'],
+ 'After change':['له بدلون وروسته','پس از تغییر'],
+ 'Sync before editing this order.':['لومړی معلومات همغږي کړئ.','نخست اطلاعات را همگام کنید.'],
+ 'Could not confirm changes. Refresh before retrying.':['بدلونونه تایید نه شول. بیا هڅې مخکې پاڼه تازه کړئ.','تغییرات تأیید نشد. پیش از تلاش دوباره صفحه را تازه کنید.'],
+ 'Saved. Refresh to see the changes.':['ثبت شو. د بدلونونو لیدلو لپاره پاڼه تازه کړئ.','ذخیره شد. برای دیدن تغییرات صفحه را تازه کنید.'],
+ 'Price cannot be lower than payments received.':['بیه له ورکړل شویو پیسو کمه نه شي کېدای.','قیمت نمی‌تواند از مبلغ پرداخت شده کمتر باشد.'],
+ 'Change the worker deadline first.':['لومړی د خیاط وروستۍ نېټه بدله کړئ.','نخست مهلت خیاط را تغییر دهید.'],
+ 'This stops the job. Recorded payments stay on file. No refund is issued.':['کار درېږي. ثبت شوې پیسې ساتل کېږي او بېرته نه ورکول کېږي.','کار متوقف می‌شود. پرداخت‌ها ثبت می‌مانند و پولی پس داده نمی‌شود.'],
+ 'Save the order to keep this new version.':['د نوې نسخې د ساتلو لپاره فرمایش ثبت کړئ.','برای نگهداری نسخه جدید سفارش را ذخیره کنید.'],
  'Save measurements before continuing.':['لومړی اندازې ثبت کړئ.','ابتدا اندازه‌ها را ثبت کنید.'],
  'Use these measurements':['همدا اندازې وکاروئ','استفاده از این اندازه‌ها'],
  'No charge':['وړیا','رایگان'],

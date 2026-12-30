@@ -53,6 +53,51 @@ void main() {
     expect(db.list('orders'), hasLength(1));
     expect(db.list('payments'), hasLength(1));
   });
+  test('atomic corrections keep measurements, payments and history', () {
+    RecordMap current() => correctionVersion(
+        db.list('orders').single, db.list('jobs').single, 200);
+    final prior = current();
+    final patch = {
+      'kind': 'edit',
+      'price': 920,
+      'quantity': 3,
+      'due_date': '2027-01-06',
+      'fit': {
+        'unit': 'in',
+        'values': {'Chest': 35},
+        'notes': 'new'
+      }
+    };
+    expect(() => db.correct('one', prior, {...patch, 'price': 100}),
+        throwsStateError);
+    db.correct('one', prior, patch);
+    expect(() => db.correct('one', prior, patch), throwsStateError);
+    expect(db.measurements(customer).length, 2);
+    expect(db.measurements(customer).last['values']['Chest'], 32);
+    expect(current()['snapshot']['values']['Chest'], 35);
+    expect(current()['price'], 920);
+    db.change('one', 'assign',
+        {'employee_id': worker, 'due_date': '2027-01-04', 'state': 'assigned'});
+    final other = db.save('employees', {'name': 'Other'});
+    db.correct('one', current(), {
+      'kind': 'reassign',
+      'employee_id': other['id'],
+      'worker_due': '2027-01-03'
+    });
+    expect(current()['employee_id'], other['id']);
+    expect(
+        () => db.correct('one', current(), {'kind': 'cancel', 'reason': ' '}),
+        throwsStateError);
+    db.correct('one', current(), {'kind': 'cancel', 'reason': 'Duplicate'});
+    expect(() => db.payment('extra', 'one', 10, 'Cash'), throwsStateError);
+    expect(() => db.correct('one', current(), patch), throwsStateError);
+    expect(db.list('payments').single['amount'], 200);
+    final order = db.list('orders').single;
+    expect(order['status'], 'Cancelled');
+    expect(order['corrections'].length, 3);
+    expect(order['corrections'].first['reason'], 'Duplicate');
+    LocalShop.validate(db.snapshot());
+  });
   test('local restart retains the full job, credit and payments', () {
     db.createOrder('one', customer, payload);
     db.change('one', 'cut');

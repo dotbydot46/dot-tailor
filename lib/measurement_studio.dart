@@ -148,10 +148,12 @@ const guides = <List<double>>[
 class MeasurementStudio extends StatefulWidget {
   final String customer, unit, garment, notes;
   final Map old;
+  final bool lockGarment;
   final Future<Map<String, dynamic>> Function(Map<String, dynamic>)? onSave;
   const MeasurementStudio(
       {super.key,
       this.onSave,
+      this.lockGarment = false,
       required this.customer,
       required this.unit,
       required this.garment,
@@ -317,6 +319,70 @@ class _StudioState extends State<MeasurementStudio> {
             SizedBox(width: width, child: measurementInput(i, quick: true)),
         ]);
       });
+  Widget advancedGrid() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    Widget group(String title, IconData icon, List<int> fields) {
+      final count = fields
+          .where(
+              (i) => parseMeasurement(inputs[tailorFields[i][0]]!.text) != null)
+          .length;
+      return Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              border: Border.all(
+                  color: fields.contains(selected)
+                      ? colors.primary
+                      : colors.outlineVariant),
+              borderRadius: BorderRadius.circular(16)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(icon, size: 20, color: colors.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Tr(title,
+                      style: theme.textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.bold))),
+              if (count == 3)
+                Icon(Icons.check_circle, size: 18, color: colors.primary)
+              else
+                Text('$count / 3',
+                    textDirection: TextDirection.ltr,
+                    style: theme.textTheme.labelMedium
+                        ?.copyWith(color: colors.primary))
+            ]),
+            LayoutBuilder(builder: (_, box) {
+              final cols = (box.maxWidth / (200 * scale)).floor().clamp(1, 3);
+              return Wrap(spacing: 10, runSpacing: 4, children: [
+                for (final i in fields)
+                  SizedBox(
+                      width: (box.maxWidth - 10 * (cols - 1)) / cols,
+                      child: Tooltip(
+                          message: measurementHelp(lang, i),
+                          child: measurementInput(i, quick: true)))
+              ]);
+            })
+          ]));
+    }
+
+    return LayoutBuilder(builder: (_, box) {
+      final across = box.maxWidth >= 840 * scale;
+      return Wrap(spacing: 12, runSpacing: 12, children: [
+        for (final section in [
+          group('Shirt details', Icons.checkroom_outlined, [5, 10, 11]),
+          group('Sleeve details', Icons.straighten_rounded, [6, 7, 8]),
+          group('Trouser details', Icons.content_cut_rounded, [14, 15, 16])
+        ])
+          SizedBox(
+              width: across ? (box.maxWidth - 24) / 3 : box.maxWidth,
+              child: section)
+      ]);
+    });
+  }
+
   Widget guide() {
     final t = Theme.of(context).textTheme;
     final value = inputs[tailorFields[selected][0]]!.text.trim();
@@ -440,6 +506,7 @@ class _StudioState extends State<MeasurementStudio> {
                             padding: const EdgeInsets.only(top: 12),
                             child: TextField(
                                 controller: garment,
+                                readOnly: widget.lockGarment,
                                 decoration: InputDecoration(
                                     labelText: tr(context, 'Garment')))),
                       const SizedBox(height: 14),
@@ -464,11 +531,7 @@ class _StudioState extends State<MeasurementStudio> {
                           icon: Icon(
                               advanced ? Icons.expand_less : Icons.expand_more),
                           label: const Tr('Advanced measurements')),
-                      if (advanced)
-                        for (final i
-                            in List.generate(tailorFields.length, (i) => i)
-                                .where((i) => !quickMeasurements.contains(i)))
-                          measurementInput(i),
+                      if (advanced) advancedGrid(),
                       const SizedBox(height: 12),
                       StylePreferences(
                           lang: lang,

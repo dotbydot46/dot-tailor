@@ -26,6 +26,7 @@ part 'local_entry.dart';
 part 'desktop_monitor.dart';
 part 'hybrid.dart';
 part 'desktop.dart';
+part 'corrections.dart';
 part 'print_sheets.dart';
 
 const url = String.fromEnvironment('SUPABASE_URL');
@@ -519,7 +520,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.8.2-pilot'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.8.3-pilot'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
   ]));
  }
 }
@@ -731,6 +732,10 @@ class _WorkspaceState extends State<Workspace>{
  final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(order:o,job:desk?jobFor(o):null,actions:controls,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
  final choice=await Navigator.of(context).push(route);await route.completed;
  if(choice==null||!mounted)return;
+ if(desk && owner && ['editOrder','history','cancelOrder'].contains(choice)){
+   await manageOrder(o,choice);
+   return;
+ }
  if(desk && ['cut','assign','both','sheet','receipt'].contains(choice)){
    await deskAction(o,choice);
    return;

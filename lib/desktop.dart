@@ -34,6 +34,15 @@ bool workerLate(RowData o, RowData? j, String today) =>
     val(j, 'due_date').compareTo(today) < 0;
 void desktopControls(
     RowData o, RowData? j, Map<String, String> actions, bool owner) {
+  if (owner && (o['simple'] == true || o['status'] == 'Cancelled')) {
+    actions['history'] = 'Change history';
+    if (o['simple'] == true &&
+        j != null &&
+        ['New', 'In progress'].contains(shopStatus(o))) {
+      actions['editOrder'] = 'Edit order';
+      actions['cancelOrder'] = 'Cancel order';
+    }
+  }
   if (o['simple'] != true) return;
   final stage = deskStage(o, j);
   if (j == null) {
@@ -88,6 +97,14 @@ extension _Desktop on _WorkspaceState {
               job: job,
               order: order));
       if (answer == null || !mounted) return;
+      if (owner && job['employee_id'] != null) {
+        await applyCorrection(order, {
+          'kind': 'reassign',
+          'employee_id': answer['employee_id'],
+          'worker_due': answer['due_date']
+        });
+        return;
+      }
       patch.addAll(answer);
       if (job['state'] == 'new') patch['state'] = 'assigned';
     } else if (choice != 'cut' || deskStage(order, job) != 'New') {
@@ -582,8 +599,12 @@ extension _Desktop on _WorkspaceState {
                                           ]),
                                           const SizedBox(height: 10),
                                           if (showPrice)
-                                            Text('${tr(context, 'Total price')}  ${fmt(o['price'])}',
-                                                style: theme.textTheme.titleSmall?.copyWith(color: colors.primary)),
+                                            Text(
+                                                '${tr(context, 'Total price')}  ${fmt(o['price'])}',
+                                                style: theme
+                                                    .textTheme.titleSmall
+                                                    ?.copyWith(
+                                                        color: colors.primary)),
                                           if (o['employee_id'] != null)
                                             Text(
                                                 '${employeeName(o)}  ·  ${tr(context, "Worker deadline")}  ${val(jobFor(o) ?? {}, "due_date")}',
@@ -616,7 +637,8 @@ extension _Desktop on _WorkspaceState {
                               cell(tr(context, 'Order'),
                                   flex: 3, bold: true, header: true),
                               if (showPrice)
-                                cell(tr(context, 'Total price'), bold: true, header: true),
+                                cell(tr(context, 'Total price'),
+                                    bold: true, header: true),
                               cell(tr(context, 'Status'),
                                   bold: true, header: true),
                               if (wide)
@@ -692,7 +714,8 @@ extension _Desktop on _WorkspaceState {
                                                               color: muted))
                                                 ]))
                                           ])),
-                                      if (showPrice) cell(fmt(o['price']), bold: true),
+                                      if (showPrice)
+                                        cell(fmt(o['price']), bold: true),
                                       statusCell(deskStage(o, job)),
                                       if (wide)
                                         cell(o['employee_id'] == null
