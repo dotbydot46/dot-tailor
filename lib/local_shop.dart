@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'order_measurement.dart';
 import 'dart:ffi';
 import 'dart:io';
 import 'package:ffi/ffi.dart';
@@ -278,7 +279,7 @@ class LocalShop {
         if (_get('orders', id) != null) return;
         final m = p['m'] == null ? null : _get('measurements', p['m']);
         if (_get('customers', customer) == null ||
-            (p['m'] != null && m?['customer_id'] != customer))
+            !usableFitting(m) || m?['customer_id'] != customer)
           throw StateError('Invalid customer or fitting');
         final assigned = p['e'] != null;
         if (assigned && _get('employees', p['e']) == null)

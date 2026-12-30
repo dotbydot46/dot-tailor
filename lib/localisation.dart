@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Save measurements before continuing.':['لومړی اندازې ثبت کړئ.','ابتدا اندازه‌ها را ثبت کنید.'],
  'Use these measurements':['همدا اندازې وکاروئ','استفاده از این اندازه‌ها'],
  'No charge':['وړیا','رایگان'],
  'Last payment':['وروستۍ تادیه','آخرین پرداخت'],

@@ -41,6 +41,18 @@ void main() {
     db.close();
     dir.deleteSync(recursive: true);
   });
+  test('missing or empty fitting cannot create an order or advance', () {
+    final empty = db.save('measurements', {
+      'customer_id': customer,
+      'values': {'qad': 0}
+    });
+    for (final id in [null, 'missing', empty['id']]) {
+      expect(() => db.createOrder('bad', customer, {...payload, 'm': id}),
+          throwsStateError);
+    }
+    expect(db.list('orders'), hasLength(1));
+    expect(db.list('payments'), hasLength(1));
+  });
   test('local restart retains the full job, credit and payments', () {
     db.createOrder('one', customer, payload);
     db.change('one', 'cut');

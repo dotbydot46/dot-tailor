@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'draft_guard.dart';
+import 'order_measurement.dart';
 import 'package:flutter/material.dart';
 import 'localisation.dart';
 import 'garment_preferences.dart';
@@ -52,7 +53,7 @@ class _OrderEditorState extends State<OrderEditor>{
  final notes=TextEditingController();
  DateTime due=DateUtils.dateOnly(DateTime.now());
  String? measurement,employee;
- late final versions=List<OrderRow>.of(widget.measurements);
+ late final versions=widget.measurements.where(usableFitting).toList();
  bool measuring=false;
  Future<void> takeMeasurements()async{
    if(measuring||widget.onMeasure==null)return;
@@ -63,6 +64,7 @@ class _OrderEditorState extends State<OrderEditor>{
      final result=await widget.onMeasure!(garment.text,fresh?widget.defaultUnit:current?['unit']?.toString()??widget.defaultUnit,
        fresh?'':StyleNote(notes.text,preferences).encode(),fresh?{}:(current?['values'] as Map?)??{});
      if(!mounted||result==null)return;
+     if(!usableFitting(result)){message('Save measurements before continuing.');return;}
      setState((){
        versions.insert(0,result);
        selectMeasurement(orderValue(result,'id'));
@@ -142,6 +144,11 @@ class _OrderEditorState extends State<OrderEditor>{
  }
  Future<void> proceed()async{
  if(closing||measuring)return;
+ if(!usableFitting(chosen)){
+   setState(()=>step=0);
+   message('Save measurements before continuing.');
+   return;
+ }
  if(step==0&&garment.text.trim().isEmpty){message('Required');return;}
  if(step==1&&problem!=null){message(problem!);return;}
  if(step<2){FocusScope.of(context).unfocus();setState(()=>step++);return;}
@@ -178,9 +185,10 @@ class _OrderEditorState extends State<OrderEditor>{
  ]),
  const SizedBox(height:16),
  if(step==0)...[
+ if(record==null)Padding(padding:const EdgeInsets.only(bottom:12),child:Tr('Save measurements before continuing.',style:Theme.of(context).textTheme.titleMedium)),
  if(widget.onMeasure!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:OutlinedButton.icon(
    onPressed:measuring?null:takeMeasurements,icon:const Icon(Icons.straighten),label:const Tr('New measurements'))),
- if(versions.isNotEmpty)DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[DropdownMenuItem(value:'',child:Tr('No measurements')),for(final r in versions)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${recordStamp(r)}'))],onChanged:(v)=>setState(()=>selectMeasurement(v==''?null:v))),
+ if(versions.isNotEmpty)DropdownButtonFormField<String>(key:ValueKey(measurement),initialValue:measurement,isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Select measurement version')),items:[for(final r in versions)DropdownMenuItem(value:orderValue(r,'id'),child:Text('${tr(context,orderValue(r,'garment'))} · ${recordStamp(r)}'))],onChanged:(v){if(v!=null)setState(()=>selectMeasurement(v));}),
  const SizedBox(height:12),
  if(record!=null && widget.measurementCard!=null)
    widget.measurementCard!({...record,'notes':StyleNote(notes.text,preferences).encode()},record==versions.first,versions.length-versions.indexOf(record))
@@ -232,7 +240,7 @@ class _OrderEditorState extends State<OrderEditor>{
  ],
  ])),bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.all(12),child:Row(children:[
  if(step>0)...[Expanded(child:OutlinedButton(onPressed:back,child:const Tr('Back'))),const SizedBox(width:12)],
- Expanded(child:FilledButton(onPressed:closing||measuring?null:proceed,child:closing?const SizedBox.square(dimension:20,child:CircularProgressIndicator(strokeWidth:2)):Tr(step==2?'Create order':step==0&&record!=null&&widget.measurementCard!=null?'Use these measurements':'Next')))
+ Expanded(child:FilledButton(onPressed:closing||measuring||!usableFitting(record)?null:proceed,child:closing?const SizedBox.square(dimension:20,child:CircularProgressIndicator(strokeWidth:2)):Tr(step==2?'Create order':step==0&&record!=null&&widget.measurementCard!=null?'Use these measurements':'Next')))
  ]))))));
  }
 }
