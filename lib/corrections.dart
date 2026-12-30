@@ -22,7 +22,8 @@ extension _OrderCorrections on _WorkspaceState {
     if (!owner || !desk || j == null || busy) return;
     final expected = correctionVersion(o, j, received(o));
     final id = o['id'];
-    setState(() => busy = true);
+    busy = true;
+    rebuildDesk();
 
     try {
       if (local != null && !hybrid) {
@@ -56,7 +57,8 @@ extension _OrderCorrections on _WorkspaceState {
                     : 'Could not confirm changes. Refresh before retrying.')));
       return;
     } finally {
-      if (mounted) setState(() => busy = false);
+      busy = false;
+      rebuildDesk();
     }
     if (!mounted) return;
     final saved = find(orders, id);
