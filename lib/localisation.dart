@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Close shop':['دوکان بند کړئ','بستن دکان'],
+ 'Offline edition':['بې انټرنېټه نسخه','نسخهٔ آفلاین'],
+ 'No account or internet needed. Records stay on this PC. Save a backup to a separate drive.':['حساب او انټرنېټ ته اړتیا نشته. معلومات یوازې په دې کمپیوټر کې ساتل کېږي. یوه کاپي په جلا ډرایو کې خوندي کړئ.','نیازی به حساب یا انترنت نیست. اطلاعات تنها در این کمپیوتر می‌ماند. یک نسخهٔ پشتیبان در حافظهٔ جداگانه ذخیره کنید.'],
  'Offline':['اړیکه نشته','بدون اتصال'],
  'Connection timed out':['د اړیکې وخت پای ته ورسېد','مهلت اتصال پایان یافت'],
  'Last exported copy':['وروستۍ جلا خوندي شوې کاپي','آخرین نسخهٔ صادرشده'],

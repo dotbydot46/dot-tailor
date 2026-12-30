@@ -1,8 +1,8 @@
-name: Windows pilot
+name: Windows offline pilot
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/windows-pilot, feature/desktop-saas-refresh]
+    branches: [feature/offline-pilot-088]
     paths: ['lib/**', 'scripts/windows.ps1', 'installer/**', '.github/workflows/windows.yml', 'pubspec.*']
 permissions:
   contents: read
@@ -18,14 +18,14 @@ jobs:
           cache: true
       - name: Build desktop and installer
         shell: pwsh
-        run: ./scripts/windows.ps1
+        run: ./scripts/windows.ps1 -Offline
       - name: Test installed Windows application
         shell: pwsh
         run: |
           $installer = (Get-ChildItem build/installer/*.exe | Select-Object -First 1).FullName
           $install = Start-Process -FilePath $installer -WindowStyle Hidden -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($install.ExitCode -ne 0) {throw "Installer failed $($install.ExitCode)"}
-          $exe = Join-Path $env:LOCALAPPDATA 'Programs/Dot Tailor/dot_tailor.exe'
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs/Dot Tailor Offline/dot_tailor.exe'
           $app = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru
           try {
             Start-Sleep -Seconds 10
@@ -37,6 +37,6 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Dot-Tailor-Windows-pilot
+          name: Dot-Tailor-Offline-Windows-0.8.8
           path: build/installer/*.exe
           if-no-files-found: error
