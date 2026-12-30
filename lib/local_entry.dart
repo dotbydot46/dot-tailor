@@ -6,7 +6,7 @@ const _localNotice =
 class LocalEntry extends StatelessWidget {
   final Directory? directory;
   const LocalEntry({super.key, this.directory});
-  Future<void> open(BuildContext context) async {
+  Future<void> open(BuildContext context, {bool recover = false}) async {
     LocalShop? store;
     try {
       final folder = Platform.environment['LOCALAPPDATA'];
@@ -15,6 +15,13 @@ class LocalEntry extends StatelessWidget {
       final dir = directory ?? Directory('$folder/Dot Academy/Dot Tailor');
       dir.createSync(recursive: true);
       final db = store = LocalShop('${dir.path}/shop.sqlite');
+      if (recover) {
+        final route =
+            MaterialPageRoute<bool>(builder: (_) => BackupPage(ShopBackup(db)));
+        final restored = await Navigator.of(context).push(route);
+        await route.completed;
+        if (restored != true || !context.mounted) return;
+      }
       if (db.shop == null) {
         final d = await editFields(context, 'Create local shop', [
           const Field('shop', 'Shop name'),
@@ -58,6 +65,11 @@ class LocalEntry extends StatelessWidget {
             onPressed: () => open(context),
             icon: const Icon(Icons.computer_outlined),
             label: const Tr('Open local shop')),
+        if (Platform.isWindows)
+          TextButton.icon(
+              onPressed: () => open(context, recover: true),
+              icon: const Icon(Icons.restore_rounded),
+              label: const Tr('Restore backup')),
         const SizedBox(height: 6),
         Tr(_localNotice,
             textAlign: TextAlign.center,

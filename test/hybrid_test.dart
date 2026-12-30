@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'package:dot_tailor/shop_backup.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dot_tailor/local_shop.dart';
@@ -132,6 +134,48 @@ void main() {
     expect(db.pending.single['before']['full_name'], 'Demo');
     expect(db.list('customers').single['full_name'], 'Local');
     expect(() => db.replaceFromSnapshot(original), throwsStateError);
+  });
+  test(
+      'partial cloud results cannot erase an offline payment or clear its retry token',
+      () async {
+    await db.exchange((_) async => sample());
+    db.payment('p', 'o', 125, 'Cash');
+    final before = db.snapshot(), queue = db.pending;
+    await expectLater(
+        db.exchange((_) async => sample()), throwsA(isA<IncompleteSync>()));
+    expect(db.snapshot(), before);
+    expect(db.pending, queue);
+    final vault = ShopBackup.forTest(db, Uint8List(32));
+    final envelope = await vault.verify(await vault.save());
+    expect(envelope['pendingCount'], 1);
+    await expectLater(vault.restore(envelope), throwsStateError);
+    final copy = LocalShop('${dir.path}/independent.sqlite');
+    try {
+      await ShopBackup.forTest(copy, Uint8List(32)).restore(envelope);
+      expect(copy.list('payments').single['amount'], 125);
+      expect(copy.shop!.containsKey('cloud'), isFalse);
+      expect(copy.shop!.containsKey('account'), isFalse);
+      expect(copy.pending, isEmpty);
+      expect(db.pending, queue);
+    } finally {
+      copy.close();
+    }
+  });
+  test('empty response cannot silently replace an existing shop', () async {
+    await db.exchange((_) async => sample());
+    final empty = sample();
+    for (final key in [
+      'customers',
+      'employees',
+      'orders',
+      'measurements',
+      'items'
+    ]) {
+      empty[key] = [];
+    }
+    await expectLater(
+        db.exchange((_) async => empty), throwsA(isA<IncompleteSync>()));
+    expect(db.list('orders').single['id'], 'o');
   });
   test('temporary reference and advance are saved together', () async {
     await db.exchange((_) async => sample());

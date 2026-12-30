@@ -10,6 +10,10 @@ typedef _Strings = Pointer<Pointer<Utf8>>;
 typedef _Table = Pointer<_Strings>;
 
 // Windows ships SQLite. Linux uses the same C API for CI tests.
+class IncompleteSync implements Exception {
+  const IncompleteSync();
+}
+
 class LocalShop {
   static final _lib = DynamicLibrary.open(
       Platform.isWindows ? 'winsqlite3.dll' : 'libsqlite3.so.0');
@@ -204,6 +208,30 @@ class LocalShop {
       ];
       validate(data);
       final current = snapshot();
+      // The owner API returns a full shop. It never hard-deletes business
+      // records. An incomplete download must not clear the pending queue.
+      for (final k in ['customers', 'employees', 'measurements', 'orders']) {
+        final ids = {for (final row in data[k]) row['id']};
+        if ((current[k] as List).any((row) => !ids.contains(row['id'])))
+          throw const IncompleteSync();
+      }
+      // Advance payments can acquire a new ID on first sync. Require every
+      // local payment to be represented once by order and exact amount.
+      Map<(String, int), int> receipts(RecordMap source) {
+        final counts = <(String, int), int>{};
+        for (final p in source['payments']) {
+          final key =
+              (p['order_id'] as String, ((p['amount'] as num) * 100).round());
+          counts[key] = (counts[key] ?? 0) + 1;
+        }
+        return counts;
+      }
+
+      final remote = receipts(data);
+      for (final entry in receipts(current).entries) {
+        if ((remote[entry.key] ?? 0) < entry.value)
+          throw const IncompleteSync();
+      }
       if (queue.isNotEmpty ||
           jsonEncode(current) !=
               jsonEncode({for (final k in tables) k: data[k]})) {

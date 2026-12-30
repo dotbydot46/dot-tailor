@@ -163,6 +163,8 @@ extension _HybridDesk on _WorkspaceState {
         }
         lastLoaded = DateTime.now();
       }
+    } on IncompleteSync {
+      syncLabel = 'Sync conflict';
     } on PostgrestException catch (e) {
       if (!mounted) return;
       if (e.code == '42501') {

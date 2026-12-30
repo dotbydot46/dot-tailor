@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:pointycastle/export.dart';
 import 'local_shop.dart';
+import 'package:uuid/uuid.dart';
 
 final class _Blob extends Struct {
   @Uint32()
@@ -97,6 +98,41 @@ Future<void> _workerWrite(String path, Uint8List key, RecordMap data) =>
 Future<RecordMap> _workerRead(String path, Uint8List key) =>
     Isolate.run(() => _decode(path, key));
 
+// A recovery test uses exactly the SQLite restore path without touching the shop.
+RecordMap _trial(String path, Uint8List key) {
+  final envelope = _decode(path, key);
+  final scratch = LocalShop(':memory:');
+  try {
+    scratch.replaceFromSnapshot(envelope['data']);
+    return envelope;
+  } finally {
+    scratch.close();
+  }
+}
+
+Future<RecordMap> _workerTrial(String path, Uint8List key) =>
+    Isolate.run(() => _trial(path, key));
+
+// Include both removable media and USB disks reported as fixed drives.
+List<String> backupDrives() {
+  if (!Platform.isWindows) return [];
+  final kernel = DynamicLibrary.open('kernel32.dll');
+  final mask = kernel
+      .lookupFunction<Uint32 Function(), int Function()>('GetLogicalDrives')();
+  final kind = kernel.lookupFunction<Uint32 Function(Pointer<Utf16>),
+      int Function(Pointer<Utf16>)>('GetDriveTypeW');
+  return using((a) {
+    final result = <String>[];
+    for (var i = 0; i < 26; i++) {
+      if (mask & (1 << i) == 0) continue;
+      final root = '${String.fromCharCode(65 + i)}:\\';
+      if ([2, 3].contains(kind(root.toNativeUtf16(allocator: a))))
+        result.add(root);
+    }
+    return result;
+  });
+}
+
 class ShopBackup {
   final LocalShop db;
   final Uint8List? _testKey;
@@ -129,6 +165,27 @@ class ShopBackup {
   bool failed = false;
   int saved = -1;
   DateTime? last;
+  bool needsBackup(DateTime now) {
+    final t = last;
+    return failed ||
+        saved != db.changes ||
+        t == null ||
+        now.year != t.year ||
+        now.month != t.month ||
+        now.day != t.day;
+  }
+
+  Future<RecordMap> verify(File file, [String? code]) async {
+    if (busy) throw StateError('Backup in progress');
+    busy = true;
+    try {
+      return await _workerTrial(
+          file.path, code == null ? _key : base64Url.decode(code.trim()));
+    } finally {
+      busy = false;
+    }
+  }
+
   Future<RecordMap> read(File file, [String? code]) => _workerRead(
       file.path, code == null ? _key : base64Url.decode(code.trim()));
 
@@ -140,8 +197,11 @@ class ShopBackup {
     final revision = db.changes;
     final data = db.snapshot();
     LocalShop.validate(data);
-    await _workerWrite(
-        path, _key, {'time': now.toUtc().toIso8601String(), 'data': data});
+    await _workerWrite(path, _key, {
+      'time': now.toUtc().toIso8601String(),
+      'data': data,
+      if (db.hybrid) 'pendingCount': db.pending.length
+    });
     saved = revision;
     last = now;
     return File(path);
@@ -158,6 +218,33 @@ class ShopBackup {
     } catch (_) {
       failed = true;
       rethrow;
+    } finally {
+      busy = false;
+    }
+  }
+
+  // Keep the verified local copy even if the destination is disconnected.
+  Future<File> exportTo(Directory destination) async {
+    if (busy) throw StateError('Backup in progress');
+    busy = true;
+    try {
+      if (!destination.existsSync())
+        throw const FileSystemException('Missing destination');
+      final local = await _save('manual');
+      failed = false;
+      final target = Directory('${destination.path}/Dot Tailor Backups');
+      target.createSync();
+      final name = local.uri.pathSegments.last
+          .replaceFirst('-manual.dtbackup', '-${const Uuid().v4()}.dtbackup');
+      final output = File('${target.path}/$name');
+      final partial = File('${output.path}.partial');
+      try {
+        await local.copy(partial.path);
+        await _workerTrial(partial.path, _key);
+        return await partial.rename(output.path);
+      } finally {
+        if (partial.existsSync()) partial.deleteSync();
+      }
     } finally {
       busy = false;
     }
@@ -184,15 +271,26 @@ class ShopBackup {
   }
 
   Future<void> restore(RecordMap envelope) async {
-    if (busy || db.list('monitor').firstOrNull?['owner'] != null)
+    if (busy || db.hybrid || db.list('monitor').firstOrNull?['owner'] != null)
       throw StateError('Unavailable');
     busy = true;
     try {
       LocalShop.validate(envelope['data']);
       final revision = db.changes;
-      await _save('safety');
+      if (db.shop != null) {
+        await _save('safety');
+      } else if (db.snapshot().values.any((v) => (v as List).isNotEmpty)) {
+        throw StateError('Incomplete shop');
+      }
       if (db.closed || db.changes != revision) throw StateError('Shop changed');
-      db.replaceFromSnapshot(envelope['data']);
+      // Restore as an independent local shop. Never replay operations or
+      // associate the recovered copy with a signed-in cloud account.
+      final data = RecordMap.from(envelope['data']);
+      final settings = RecordMap.from(data['shop'].single)
+        ..remove('cloud')
+        ..remove('account');
+      data['shop'] = [settings];
+      db.replaceFromSnapshot(data);
       saved = -1;
     } finally {
       busy = false;
