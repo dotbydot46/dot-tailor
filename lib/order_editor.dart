@@ -51,7 +51,7 @@ class _OrderEditorState extends State<OrderEditor>{
  final total=TextEditingController();
  final advance=TextEditingController(text:'0');
  final notes=TextEditingController();
- DateTime due=DateUtils.dateOnly(DateTime.now());
+ DateTime due=DateUtils.addDaysToDate(DateTime.now(),3);
  String? measurement,employee;
  late final versions=widget.measurements.where(usableFitting).toList();
  bool measuring=false;
@@ -111,7 +111,7 @@ class _OrderEditorState extends State<OrderEditor>{
  double get balance=>((parseOrderAmount(total.text)??0)-(parseOrderAmount(advance.text)??0)).toDouble();
  Future<void> chooseDate()async{
  final now=DateUtils.dateOnly(DateTime.now());
- final picked=await showDatePicker(context:context,initialDate:due,firstDate:now.subtract(const Duration(days:365)),lastDate:now.add(const Duration(days:3650)));
+ final picked=await showDatePicker(context:context,initialDate:due,firstDate:now,lastDate:now.add(const Duration(days:3650)));
  if(picked!=null&&mounted)setState(()=>due=picked);
  }
  String recordStamp(OrderRow r){
@@ -136,10 +136,11 @@ class _OrderEditorState extends State<OrderEditor>{
  Widget dateOptions(){
    final now=DateTime.now();
    return Wrap(spacing:8,runSpacing:4,children:[
-     for(final option in const {0:'Today',1:'Tomorrow',7:'In 7 days'}.entries)
+     for(final option in const {3:'In 3 days',7:'In 7 days'}.entries)
        ChoiceChip(label:Tr(option.value),showCheckmark:false,
          selected:DateUtils.isSameDay(due,DateTime(now.year,now.month,now.day+option.key)),
          onSelected:(_)=>setState(()=>due=DateTime(now.year,now.month,now.day+option.key))),
+     ActionChip(avatar:const Icon(Icons.calendar_month,size:18),label:const Tr('Custom date'),onPressed:chooseDate),
    ]);
  }
  Future<void> proceed()async{
@@ -169,7 +170,7 @@ class _OrderEditorState extends State<OrderEditor>{
  final lang=LanguageScope.of(context);
  final record=chosen;
  final selectedEmployee=widget.employees.where((e)=>e['id']==employee).firstOrNull;
- return PopScope(canPop:false,onPopInvokedWithResult:(popped,_){if(!popped)back();},child:AbsorbPointer(absorbing:closing||measuring,child:Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:const EdgeInsets.all(16),children:[
+ return PopScope(canPop:false,onPopInvokedWithResult:(popped,_){if(!popped)back();},child:AbsorbPointer(absorbing:closing||measuring,child:Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:EdgeInsets.symmetric(vertical:16,horizontal:MediaQuery.sizeOf(context).width>872?(MediaQuery.sizeOf(context).width-840)/2:16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
  const SizedBox(height:12),
  Row(children:[for(int i=0;i<3;i++)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:TweenAnimationBuilder<double>(
@@ -205,9 +206,10 @@ class _OrderEditorState extends State<OrderEditor>{
    IconButton.outlined(tooltip:tr(context,'Decrease quantity'),icon:const Icon(Icons.remove),onPressed:parseOrderQuantity(quantity.text)==1?null:()=>adjustQuantity(-1)),
    IconButton.outlined(tooltip:tr(context,'Increase quantity'),icon:const Icon(Icons.add),onPressed:parseOrderQuantity(quantity.text)==1000?null:()=>adjustQuantity(1)),
  ]),
- dateOptions(),const SizedBox(height:6),
- OutlinedButton.icon(onPressed:chooseDate,icon:const Icon(Icons.calendar_today),label:Text('${tr(context,'Due')}: ${orderDate(due)}')),
- const SizedBox(height:12),
+ Card(color:Theme.of(context).colorScheme.surfaceContainerLow,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+ Row(children:[Icon(Icons.event_available_outlined,color:Theme.of(context).colorScheme.primary),const SizedBox(width:8),const Expanded(child:Tr('Collection date')),Text(orderDate(due),textDirection:TextDirection.ltr,style:Theme.of(context).textTheme.titleMedium)]),
+ const SizedBox(height:8),dateOptions(),
+ ]))),const SizedBox(height:12),
  if(widget.employees.isNotEmpty)DropdownButtonFormField<String>(initialValue:employee??'',isExpanded:true,decoration:InputDecoration(labelText:tr(context,'Assign employee (optional)')),items:[DropdownMenuItem(value:'',child:Tr('Unassigned')),for(final e in widget.employees)DropdownMenuItem(value:orderValue(e,'id'),child:Text(orderValue(e,'name')))],onChanged:(v)=>setState(()=>employee=v==''?null:v)),
  const SizedBox(height:12),
  field(total,'Total price',number:true),field(advance,'Advance payment',number:true),

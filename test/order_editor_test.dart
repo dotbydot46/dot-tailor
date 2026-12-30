@@ -58,7 +58,7 @@ void main(){
        ])));},child:const Text('Start'))))));
    await tester.tap(find.text('Start'));await tester.pumpAndSettle();
    await tester.tap(find.byTooltip('Increase quantity'));
-   await tester.tap(find.text('Tomorrow'));await tester.pumpAndSettle();
+   await tester.tap(find.text('In 7 days'));await tester.pumpAndSettle();
    final now=DateTime.now();
    await tester.enterText(find.widgetWithText(TextFormField,'Total price'),'۱۲۰۰');
    await tester.pumpAndSettle();
@@ -72,7 +72,7 @@ void main(){
    await tester.tap(find.widgetWithText(FilledButton,'Create order'));await tester.pumpAndSettle();
    expect(saved?['q'],2);expect(saved?['m'],'old');expect(saved?['n'],'Old note');
    expect(saved?['a'],1200);expect(saved?['p'],1200);
-   expect(saved?['d'],orderDate(DateTime(now.year,now.month,now.day+1)));
+   expect(saved?['d'],orderDate(DateTime(now.year,now.month,now.day+7)));
  });
  for(final lang in ['ps','fa']){
    testWidgets('repeat orders fit a narrow $lang phone',(tester)async{

@@ -68,9 +68,13 @@ String measurementHelp(String lang, int index) => lang == 'en'
     : measurementHelpLabels[index][lang == 'ps' ? 0 : 1];
 String measurementLabel(String lang, String key) {
   const legacy = {
-    'Neck': 'yakhan', 'Shoulder': 'shana', 'Waist': 'kamar',
-    'Arm circumference': 'bazu', 'Cuff': 'mori_astin',
-    'Thigh': 'ran', 'Ankle': 'pacha',
+    'Neck': 'yakhan',
+    'Shoulder': 'shana',
+    'Waist': 'kamar',
+    'Arm circumference': 'bazu',
+    'Cuff': 'mori_astin',
+    'Thigh': 'ran',
+    'Ankle': 'pacha',
   };
   for (final f in tailorFields) {
     if (f[0] == (legacy[key] ?? key) || f[1] == key)
@@ -81,7 +85,8 @@ String measurementLabel(String lang, String key) {
               : 1];
   }
   return const {'Hip', 'Knee', 'Inside leg'}.contains(key)
-      ? translate(lang, key) : key;
+      ? translate(lang, key)
+      : key;
 }
 
 // Quick entry and printed cards share the same field names and storage keys.
@@ -304,9 +309,11 @@ class _StudioState extends State<MeasurementStudio> {
                       borderRadius: BorderRadius.circular(14))))));
   Widget quickGrid() => LayoutBuilder(builder: (context, limits) {
         final count =
-            limits.maxWidth >= MediaQuery.textScalerOf(context).scale(288)
-                ? 2
-                : 1;
+            limits.maxWidth >= MediaQuery.textScalerOf(context).scale(680)
+                ? 4
+                : limits.maxWidth >= MediaQuery.textScalerOf(context).scale(288)
+                    ? 2
+                    : 1;
         final width = (limits.maxWidth - (count - 1) * 10) / count;
         return Wrap(spacing: 10, runSpacing: 4, children: [
           for (final i in quickMeasurements)
@@ -363,7 +370,7 @@ class _StudioState extends State<MeasurementStudio> {
     }
 
     return LayoutBuilder(builder: (_, box) {
-      final across = box.maxWidth >= 840 * scale;
+      final across = box.maxWidth >= 740 * scale;
       return Wrap(spacing: 12, runSpacing: 12, children: [
         for (final section in [
           group('Shirt details', Icons.checkroom_outlined, [5, 10, 11]),
@@ -377,7 +384,7 @@ class _StudioState extends State<MeasurementStudio> {
     });
   }
 
-  Widget guide() {
+  Widget guide(bool wide) {
     final t = Theme.of(context).textTheme;
     final value = inputs[tailorFields[selected][0]]!.text.trim();
     return Container(
@@ -388,55 +395,64 @@ class _StudioState extends State<MeasurementStudio> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [Color(0xff142f41), Color(0xff096c65)])),
-        child: Row(children: [
-          SizedBox.square(
-              dimension: MediaQuery.sizeOf(context).width < 350 ? 90 : 118,
-              child: RepaintBoundary(
-                  child: TweenAnimationBuilder<double>(
-                      key: ValueKey('guide-$selected'),
+        child: Flex(
+            direction: wide ? Axis.vertical : Axis.horizontal,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox.square(
+                  dimension: wide
+                      ? 242
+                      : MediaQuery.sizeOf(context).width < 350
+                          ? 90
+                          : 118,
+                  child: RepaintBoundary(
+                      child: TweenAnimationBuilder<double>(
+                          key: ValueKey('guide-$selected'),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 320),
+                          curve: Curves.easeOutCubic,
+                          tween: Tween(begin: 0.0, end: 1.0),
+                          builder: (_, v, __) => CustomPaint(
+                              painter:
+                                  GarmentPainter(trousers, selected, v))))),
+              const SizedBox(width: 12, height: 12),
+              Flexible(
+                  fit: FlexFit.loose,
+                  child: AnimatedSwitcher(
                       duration: MediaQuery.disableAnimationsOf(context)
                           ? Duration.zero
-                          : const Duration(milliseconds: 320),
-                      curve: Curves.easeOutCubic,
-                      tween: Tween(begin: 0.0, end: 1.0),
-                      builder: (_, v, __) => CustomPaint(
-                          painter: GarmentPainter(trousers, selected, v))))),
-          const SizedBox(width: 12),
-          Expanded(
-              child: AnimatedSwitcher(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  child: Column(
-                      key: ValueKey(selected),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(fieldName(selected),
-                            style: t.titleLarge?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 4),
-                        Text(measurementHelp(lang, selected),
-                            style: t.bodyMedium
-                                ?.copyWith(color: const Color(0xffdbf6f1))),
-                        const SizedBox(height: 8),
-                        Wrap(
-                            spacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              const Icon(Icons.straighten_rounded,
-                                  color: Color(0xff98efdc), size: 19),
-                              if (value.isNotEmpty)
-                                Text(value,
-                                    textDirection: TextDirection.ltr,
-                                    style: t.titleMedium
-                                        ?.copyWith(color: Colors.white)),
-                              Tr(widget.unit,
-                                  style: t.labelLarge?.copyWith(
-                                      color: const Color(0xff98efdc)))
-                            ])
-                      ])))
-        ]));
+                          : const Duration(milliseconds: 180),
+                      child: Column(
+                          key: ValueKey(selected),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(fieldName(selected),
+                                style: t.titleLarge?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 4),
+                            Text(measurementHelp(lang, selected),
+                                style: t.bodyMedium
+                                    ?.copyWith(color: const Color(0xffdbf6f1))),
+                            const SizedBox(height: 8),
+                            Wrap(
+                                spacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  const Icon(Icons.straighten_rounded,
+                                      color: Color(0xff98efdc), size: 19),
+                                  if (value.isNotEmpty)
+                                    Text(value,
+                                        textDirection: TextDirection.ltr,
+                                        style: t.titleMedium
+                                            ?.copyWith(color: Colors.white)),
+                                  Tr(widget.unit,
+                                      style: t.labelLarge?.copyWith(
+                                          color: const Color(0xff98efdc)))
+                                ])
+                          ])))
+            ]));
   }
 
   @override
@@ -474,99 +490,145 @@ class _StudioState extends State<MeasurementStudio> {
                                         : 'Save new measurement version'))))),
                 body: Form(
                     key: form,
-                    child:
-                        ListView(keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, padding: const EdgeInsets.all(16), children: [
-                      Row(children: [
-                        CircleAvatar(
-                            backgroundColor: c.primaryContainer,
-                            child: Icon(Icons.person_outline,
-                                color: c.onPrimaryContainer)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                              Text(widget.customer,
-                                  style: t.titleLarge
-                                      ?.copyWith(fontWeight: FontWeight.bold)),
-                              if (widget.garment == 'Perahan Tunban')
-                                Tr(widget.garment,
-                                    style: t.bodyMedium
-                                        ?.copyWith(color: c.onSurfaceVariant))
-                            ]))
-                      ]),
-                      if (widget.garment != 'Perahan Tunban')
-                        Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: TextField(
-                                controller: garment,
-                                readOnly: widget.lockGarment,
-                                decoration: InputDecoration(
-                                    labelText: tr(context, 'Garment')))),
-                      const SizedBox(height: 14),
-                      guide(),
-                      const SizedBox(height: 18),
-                      Row(children: [
-                        Expanded(
-                            child: Tr('Quick measurement card',
-                                style: t.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.bold))),
-                        Text('$filled / ${quickMeasurements.length}',
-                            textDirection: TextDirection.ltr,
-                            style: t.labelLarge?.copyWith(color: c.primary))
-                      ]),
-                      const SizedBox(height: 5),
-                      Tr('Fractions accepted: 12½ or 12 1/2',
-                          style: t.bodySmall),
-                      const SizedBox(height: 5),
-                      quickGrid(),
-                      TextButton.icon(
-                          onPressed: () => setState(() => advanced = !advanced),
-                          icon: Icon(
-                              advanced ? Icons.expand_less : Icons.expand_more),
-                          label: const Tr('Advanced measurements')),
-                      if (advanced) advancedGrid(),
-                      const SizedBox(height: 12),
-                      StylePreferences(
-                          lang: lang,
-                          values: preferences,
-                          initiallyExpanded: true,
-                          onChanged: (key, value) => setState(() {
-                                if (value.isEmpty) {
-                                  preferences.remove(key);
-                                } else {
-                                  preferences[key] = value;
-                                }
-                              })),
-                      if (inputs.keys
-                          .any((k) => !tailorFields.any((f) => f[0] == k))) ...[
-                        const SizedBox(height: 16),
-                        const Tr('Previous / custom measurements (preserved)'),
-                        for (final e in inputs.entries.where(
-                            (e) => !tailorFields.any((f) => f[0] == e.key)))
-                          Padding(
-                              padding: const EdgeInsets.only(top: 10),
-                              child: TextFormField(
-                                  controller: e.value,
-                                  validator: validate,
-                                  keyboardType: TextInputType.text,
-                                  textDirection: TextDirection.ltr,
-                                  decoration: InputDecoration(
-                                      labelText: measurementLabel(lang, e.key),
-                                      suffixText: tr(context, widget.unit))))
-                      ],
-                      const SizedBox(height: 16),
-                      TextField(
-                          key: const ValueKey('measurement-notes'),
-                          controller: notes,
-                          maxLines: 3,
-                          decoration: InputDecoration(
-                              labelText:
-                                  tr(context, 'Notes / measurement method'))),
-                      const SizedBox(height: 16),
-                      const Tr(
-                          'Diagram is schematic. Confirm flat width versus circumference with your tailor before cutting fabric.')
-                    ])))));
+                    child: LayoutBuilder(builder: (context, bounds) {
+                      final wide = bounds.maxWidth >= 850;
+                      final guideWidth = wide
+                          ? (bounds.maxWidth * .29).clamp(265.0, 380.0)
+                          : bounds.maxWidth;
+                      final guideHeight = wide
+                          ? bounds.maxHeight
+                          : (bounds.maxHeight * .31).clamp(0.0, 158.0);
+                      return Flex(
+                          direction: wide ? Axis.horizontal : Axis.vertical,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                                width: guideWidth,
+                                height: guideHeight,
+                                child: Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Align(
+                                        alignment: Alignment.topCenter,
+                                        child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: SizedBox(
+                                                width: guideWidth - 16,
+                                                child: guide(wide)))))),
+                            Expanded(
+                                child: ListView(
+                                    keyboardDismissBehavior:
+                                        ScrollViewKeyboardDismissBehavior
+                                            .onDrag,
+                                    padding: const EdgeInsets.all(16),
+                                    children: [
+                                  Row(children: [
+                                    CircleAvatar(
+                                        backgroundColor: c.primaryContainer,
+                                        child: Icon(Icons.person_outline,
+                                            color: c.onPrimaryContainer)),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                          Text(widget.customer,
+                                              style: t.titleLarge?.copyWith(
+                                                  fontWeight: FontWeight.bold)),
+                                          if (widget.garment ==
+                                              'Perahan Tunban')
+                                            Tr(widget.garment,
+                                                style: t.bodyMedium?.copyWith(
+                                                    color: c.onSurfaceVariant))
+                                        ]))
+                                  ]),
+                                  if (widget.garment != 'Perahan Tunban')
+                                    Padding(
+                                        padding: const EdgeInsets.only(top: 12),
+                                        child: TextField(
+                                            controller: garment,
+                                            readOnly: widget.lockGarment,
+                                            decoration: InputDecoration(
+                                                labelText:
+                                                    tr(context, 'Garment')))),
+                                  const SizedBox(height: 18),
+                                  Row(children: [
+                                    Expanded(
+                                        child: Tr('Quick measurement card',
+                                            style: t.titleMedium?.copyWith(
+                                                fontWeight: FontWeight.bold))),
+                                    Text(
+                                        '$filled / ${quickMeasurements.length}',
+                                        textDirection: TextDirection.ltr,
+                                        style: t.labelLarge
+                                            ?.copyWith(color: c.primary))
+                                  ]),
+                                  const SizedBox(height: 5),
+                                  Tr('Fractions accepted: 12½ or 12 1/2',
+                                      style: t.bodySmall),
+                                  const SizedBox(height: 5),
+                                  LinearProgressIndicator(
+                                      value: filled / quickMeasurements.length,
+                                      minHeight: 4,
+                                      borderRadius: BorderRadius.circular(6)),
+                                  const SizedBox(height: 6),
+                                  quickGrid(),
+                                  TextButton.icon(
+                                      onPressed: () =>
+                                          setState(() => advanced = !advanced),
+                                      icon: Icon(advanced
+                                          ? Icons.expand_less
+                                          : Icons.expand_more),
+                                      label: const Tr('Advanced measurements')),
+                                  if (advanced) advancedGrid(),
+                                  const SizedBox(height: 12),
+                                  StylePreferences(
+                                      lang: lang,
+                                      values: preferences,
+                                      initiallyExpanded: true,
+                                      onChanged: (key, value) => setState(() {
+                                            if (value.isEmpty) {
+                                              preferences.remove(key);
+                                            } else {
+                                              preferences[key] = value;
+                                            }
+                                          })),
+                                  if (inputs.keys.any((k) =>
+                                      !tailorFields.any((f) => f[0] == k))) ...[
+                                    const SizedBox(height: 16),
+                                    const Tr(
+                                        'Previous / custom measurements (preserved)'),
+                                    for (final e in inputs.entries.where((e) =>
+                                        !tailorFields
+                                            .any((f) => f[0] == e.key)))
+                                      Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 10),
+                                          child: TextFormField(
+                                              controller: e.value,
+                                              validator: validate,
+                                              keyboardType: TextInputType.text,
+                                              textDirection: TextDirection.ltr,
+                                              decoration: InputDecoration(
+                                                  labelText: measurementLabel(
+                                                      lang, e.key),
+                                                  suffixText: tr(
+                                                      context, widget.unit))))
+                                  ],
+                                  const SizedBox(height: 16),
+                                  TextField(
+                                      key: const ValueKey('measurement-notes'),
+                                      controller: notes,
+                                      maxLines: 3,
+                                      decoration: InputDecoration(
+                                          labelText: tr(context,
+                                              'Notes / measurement method'))),
+                                  const SizedBox(height: 16),
+                                  const Tr(
+                                      'Diagram is schematic. Confirm flat width versus circumference with your tailor before cutting fabric.')
+                                ]))
+                          ]);
+                    })))));
   }
 }
 
@@ -659,12 +721,34 @@ class GarmentPainter extends CustomPainter {
       canvas.drawRect(const Rect.fromLTWH(163, 86, 28, 32),
           seam..style = PaintingStyle.stroke);
     }
+    canvas.save();
+    canvas.clipPath(p);
+    for (final x in [101.0, 119.0, 181.0, 199.0]) {
+      final fold = Rect.fromLTWH(x - 8, 115, 16, 148);
+      canvas.drawRect(
+          fold,
+          Paint()
+            ..shader = const LinearGradient(colors: [
+              Color(0x00003642),
+              Color(0x18003642),
+              Color(0x55ffffff),
+              Color(0x00ffffff)
+            ]).createShader(fold));
+    }
+    canvas.restore();
+    if (!trousers) {
+      for (double y = 61; y < 115; y += 16) {
+        canvas.drawCircle(
+            Offset(151, y + 1), 4, Paint()..color = const Color(0xff547f82));
+        canvas.drawCircle(Offset(150, y), 3, Paint()..color = Colors.white);
+      }
+    }
     final g = guides[selected],
         a = Offset(g[0], g[1]),
         b = Offset.lerp(a, Offset(g[2], g[3]), progress)!;
     for (final outer in [true, false]) {
       final pen = Paint()
-        ..color = outer ? const Color(0xff553711) : const Color(0xffffc452)
+        ..color = outer ? const Color(0xff553711) : const Color(0xffffd328)
         ..strokeWidth = outer ? 10 : 6;
       canvas.drawLine(a, b, pen);
       for (final end in [a, b]) {

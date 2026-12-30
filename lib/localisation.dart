@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'In 3 days':['۳ ورځې وروسته','۳ روز بعد'],
+ 'Custom date':['بله نېټه','تاریخ دلخواه'],
  'Close shop':['دوکان بند کړئ','بستن دکان'],
  'Offline edition':['بې انټرنېټه نسخه','نسخهٔ آفلاین'],
  'No account or internet needed. Records stay on this PC. Save a backup to a separate drive.':['حساب او انټرنېټ ته اړتیا نشته. معلومات یوازې په دې کمپیوټر کې ساتل کېږي. یوه کاپي په جلا ډرایو کې خوندي کړئ.','نیازی به حساب یا انترنت نیست. اطلاعات تنها در این کمپیوتر می‌ماند. یک نسخهٔ پشتیبان در حافظهٔ جداگانه ذخیره کنید.'],
@@ -131,7 +133,7 @@ const translations = <String,List<String>>{
  'Shop operator':['د دوکان چلوونکی','گرداننده دکان'],
  'Mark cutting complete':['پرېکول بشپړ شول','برش تکمیل شد'],
  'Awaiting worker':['خیاط ته د سپارلو په تمه','در انتظار واگذاری'],
- 'With worker':['له خیاط سره','نزد خیاط'],
+ 'With worker':['د خیاط سره','نزد خیاط'],
  'Worker deadline':['د خیاط وروستۍ نېټه','مهلت خیاط'],
  'Collection date':['د سپارلو نېټه','تاریخ تحویل'],
  'Worker overdue':['د خیاط ځنډېدلي کارونه','کارهای عقب‌افتاده خیاط'],

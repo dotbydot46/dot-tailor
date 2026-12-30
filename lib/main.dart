@@ -353,6 +353,7 @@ class _ShopGateState extends State<ShopGate>{List<RowData>? memberships;String? 
  int loadId=0; Future<void> lookup(String uid,int token) async{final staff=rows(await api.from('shop_members').select('shop_id,role,display_name').eq('user_id',uid).eq('active',true));final workers=rows(await api.from('employees').select('shop_id,name').eq('user_id',uid).eq('active',true));final r=<RowData>[];for(final member in [...staff,...workers.where((w)=>!staff.any((m)=>m['shop_id']==w['shop_id'])).map((w)=>{...w,'role':'employee'})]){final shopData=await api.from('shops').select('name,currency,unit').eq('id',member['shop_id']).maybeSingle();if(shopData!=null)r.add({...member,'name':member['name']??(val(member,'display_name').isNotEmpty?member['display_name']:member['role']),'shops':shopData});}if(mounted&&token==loadId&&api.auth.currentUser?.id==uid)setState((){memberships=r;selected=r.length==1?r.first['shop_id'] as String:null;error=null;});}
  Future<void> setup(bool join) async{final d=await editFields(context,join?'Join a shop':'Create your shop',join?[const Field('code','Invitation code')]:[const Field('shop','Shop name'),Field('name','Your name',(api.auth.currentUser?.userMetadata?['display_name']??'').toString()),const Field('currency','Currency','AFN'),const Field('unit','Measurement unit','in',['in','cm'])]);if(d==null||!mounted)return;setState(()=>busy=true);try{if(join){await api.rpc('accept_invite',params:{'code':d['code']});await load();}else{final id=await api.rpc('v03_create_shop',params:{'n':d['shop'],'person':d['name'],'currency_code':d['currency']!.toUpperCase(),'measurement_unit':d['unit']});await load();if(mounted)setState(()=>selected=id.toString());}}catch(e){if(mounted)showError(context,e);}finally{if(mounted)setState(()=>busy=false);}}
  @override Widget build(BuildContext context){if(selected!=null&&memberships!=null){final r=memberships!.where((m)=>m['shop_id']==selected).firstOrNull;if(r!=null&&Platform.isWindows&&r['role']=='owner')return _OwnerDesk(key:ValueKey(selected),member:r,onSwitch:()=>setState(()=>selected=null));if(r!=null)return Workspace(key:ValueKey(selected),member:r,onSwitch:()=>setState(()=>selected=null));}return Scaffold(appBar:AppBar(title:const Row(children:[DotTailorLogo(compact:true),SizedBox(width:10),Expanded(child:Tr('Your shops',overflow:TextOverflow.ellipsis))]),actions:[const LanguageMenu(),IconButton(onPressed:()=>api.auth.signOut(),icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(20),children:[if(defaultTargetPlatform==TargetPlatform.windows)const LocalEntry() else OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const DesktopOrders())),icon:const Icon(Icons.desktop_windows),label:const Tr('Desktop orders')),if(error!=null)...[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:load,child:const Tr('Retry'))]else if(memberships==null)const Center(child:CircularProgressIndicator())else ...[for(final m in memberships!)Card(child:ListTile(title:Text('${m['shops']['name']}'),subtitle:Tr(defaultTargetPlatform==TargetPlatform.windows&&m['role']=='owner'?'Shop operator':val(m,'role')),onTap:()=>setState(()=>selected=m['shop_id'] as String))),FilledButton(onPressed:busy?null:()=>setup(false),child:const Tr('Create shop')),if(defaultTargetPlatform!=TargetPlatform.windows)OutlinedButton(onPressed:busy?null:()=>setup(true),child:const Tr('Join with invitation'))]]));}}
+bool validAfghanMobile(String input)=>RegExp(r'^(?:0|\+93)7[0-9]{8}$').hasMatch(normalizeOrderNumber(input).replaceAll(RegExp(r'[ \-]'),''));
 class Field{final String key,label,value;final List<String>? options;final bool required;const Field(this.key,this.label,[this.value='',this.options,this.required=true]);}
 // Wait for dismissal animations before starting another dialog or rebuilding the workspace.
 Future<T?> stableDialog<T>(BuildContext context, WidgetBuilder builder) async {
@@ -443,16 +444,14 @@ class _FieldsDialogState extends State<_FieldsDialog> {
         for (final f in widget.fields) Padding(padding: const EdgeInsets.only(bottom: 12),
           child: f.options == null ? TextFormField(
             controller: controllers[f.key],
+            autovalidateMode:f.key=='phone'?AutovalidateMode.onUserInteraction:AutovalidateMode.disabled,
             keyboardType:f.key=='phone'?TextInputType.phone:f.key=='amount'?const TextInputType.numberWithOptions(decimal:true):null,
             textDirection:['phone','amount','code'].contains(f.key)?TextDirection.ltr:null,
-            decoration: InputDecoration(labelText: tr(context,f.label)),
+            decoration: InputDecoration(labelText: tr(context,f.label),hintText:f.key=='phone'?'0771234567  /  +93771234567':null),
             validator: (v) {
               final value=(v??'').trim();
               if(f.required && value.isEmpty)return tr(context,'Required');
-              if(f.key=='phone' && f.required){
-                final number=normalizeOrderNumber(value).replaceAll(RegExp(r'[\s()\-]'),'');
-                if(!RegExp(r'^\+?[0-9]+$').hasMatch(number))return tr(context,'Enter a phone number');
-              }
+              if(f.key=='phone' && value.isNotEmpty && !validAfghanMobile(value))return tr(context,'Enter a phone number');
               if(f.key=='amount' && (parseOrderAmount(value)??0)<=0)return tr(context,'Use a positive number');
               return null;
             },
@@ -562,7 +561,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    if(!offlineEdition)heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr(offlineEdition?'Close shop':'Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} ${offlineEdition?'0.8.8':'0.8.7-pilot'}'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} ${offlineEdition?'0.8.9':'0.8.7-pilot'}'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
   ]));
  }
 }
@@ -751,7 +750,7 @@ class _WorkspaceState extends State<Workspace>{
      if(choice=='payments')await paymentHistory(c['id']);
    } catch(e){if(mounted)showError(context,e);}
  }
- Future<void> employeeForm([RowData? e]) async{final d=await editFields(context,e==null?'Add employee':'Edit employee',[Field('name','Name',e?['name']??''),Field('phone','Phone',e?['phone']??'',null,false),Field('role_name','Role',e?['role_name']??'Tailor')]);if(d==null||!mounted)return;await action(()async{final r=d;if(local!=null){local!.save('employees',r,e?['id']);return;}if(e==null){await api.from('employees').insert({'shop_id':shop,...r});}else{await api.from('employees').update(r).eq('shop_id',shop).eq('id',e['id']);}});}
+ Future<void> employeeForm([RowData? e]) async{final d=await editFields(context,e==null?'Add employee':'Edit employee',[Field('name','Name',e?['name']??''),Field('phone','Phone',e?['phone']??'',null,false),Field('role_name','Role',tr(context,e?['role_name']??'Tailor'))]);if(d==null||!mounted)return;await action(()async{final r=d;if(r['role_name']==tr(context,'Tailor'))r['role_name']='Tailor';if(local!=null){local!.save('employees',r,e?['id']);return;}if(e==null){await api.from('employees').insert({'shop_id':shop,...r});}else{await api.from('employees').update(r).eq('shop_id',shop).eq('id',e['id']);}});}
  Future<void> invite(RowData e) async{try{final token=await api.rpc('create_invite',params:{'emp':e['id']});if(!mounted)return;await stableDialog<void>(context,(ctx)=>AlertDialog(title:const Tr('Invitation · valid 24 hours'),content:SelectableText('$token'),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Tr('Close'))]));}catch(e){if(mounted)showError(context,e);}}
  Future<RowData?> pick(String title,List<RowData> list,String Function(RowData) label) =>stableDialog<RowData>(context,(ctx)=>SimpleDialog(title:Tr(title),children:[for(final r in list)SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,r),child:Tr(label(r))),if(list.isEmpty)const Padding(padding:EdgeInsets.all(20),child:Tr('No records available'))]));
  Future<void> orderForm() async {

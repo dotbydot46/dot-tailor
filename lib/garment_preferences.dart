@@ -49,6 +49,8 @@ const styleFields = <StyleField>[
   ], {
     'none': ['None', 'بې جېبه', 'بدون جیب'],
     'chest': ['Chest', 'د سینې جېب', 'جیب سینه'],
+    'left': ['Left side pocket', 'کیڼ اړخ جېب', 'جیب سمت چپ'],
+    'right': ['Right side pocket', 'ښي اړخ جېب', 'جیب سمت راست'],
     'side': ['Side', 'د اړخ جېبونه', 'جیب بغل'],
     'both': ['Chest and side', 'سینه او اړخ', 'سینه و بغل'],
     'card_double': ['Double pocket', 'دوه جېبونه', 'دو جیب']
@@ -65,9 +67,25 @@ const styleFields = <StyleField>[
     'card_inch': ['Inch band', 'یو انچه پټۍ', 'نوار یک‌انچی'],
     'card_tri': ['Tri band', 'درې‌ګونې پټۍ', 'نوار سه‌گانه']
   }),
+  StyleField('trouser_style', [
+    'Trousers',
+    'پرتوګ',
+    'تنبان'
+  ], {
+    'normal': ['Normal trousers', 'عادي پرتوګ', 'تنبان معمولی'],
+    'gibi': ['Gibi trousers', 'ګیبي پرتوګ', 'تنبان گیبی']
+  }),
+  StyleField('trouser_pocket', [
+    'Trouser pocket',
+    'د پرتوګ جېب',
+    'جیب تنبان'
+  ], {
+    'yes': ['With pocket', 'جېب لرونکی', 'جیب‌دار'],
+    'none': ['No pocket', 'بې جېبه', 'بدون جیب']
+  }),
   StyleField('waistband', [
     'Trouser waistband',
-    'د پرتوګ ملا',
+    'د ملا ډول',
     'کمر تنبان'
   ], {
     'drawstring': ['Drawstring', 'پرتوګاښ', 'بند تنبان'],
@@ -105,7 +123,9 @@ const styleFields = <StyleField>[
     'تار',
     'نخ'
   ], {
-    'shiny': ['Shiny thread', 'ځلېدونکی تار', 'نخ براق']
+    'single': ['Single thread', 'سینګل تار', 'نخ یک‌لا'],
+    'double': ['Double thread', 'ډبل تار', 'نخ دولا'],
+    'shiny': ['Shiny thread', 'چمک تار', 'نخ براق']
   }),
   StyleField('stitch', [
     'Stitch option',
@@ -339,7 +359,7 @@ class _DesignChoicesState extends State<_DesignChoices> {
     ),
     (
       ['Finish', 'نور', 'سایر'],
-      ['waistband', 'thread', 'stitch'],
+      ['trouser_style', 'trouser_pocket', 'waistband', 'thread', 'stitch'],
       Icons.content_cut
     ),
   ];
@@ -445,9 +465,23 @@ class _DesignChoicesState extends State<_DesignChoices> {
                             duration: motion,
                             padding: const EdgeInsets.all(6),
                             decoration: BoxDecoration(
-                                color: active
-                                    ? c.primaryContainer.withAlpha(155)
-                                    : c.surface,
+                                gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: active
+                                        ? [
+                                            c.primaryContainer,
+                                            c.primaryContainer.withAlpha(105)
+                                          ]
+                                        : [c.surface, c.surfaceContainerLow]),
+                                boxShadow: active
+                                    ? [
+                                        BoxShadow(
+                                            color: c.primary.withAlpha(32),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 4))
+                                      ]
+                                    : [],
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                     color:
@@ -457,16 +491,19 @@ class _DesignChoicesState extends State<_DesignChoices> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Stack(children: [
-                                    SizedBox(
-                                        height: 60,
-                                        width: double.infinity,
-                                        child: CustomPaint(
-                                            painter: StyleSketch(
-                                                field.key,
-                                                e.key,
-                                                active
-                                                    ? c.primary
-                                                    : c.onSurfaceVariant))),
+                                    AnimatedScale(
+                                        scale: active ? 1.08 : 1,
+                                        duration: motion,
+                                        child: SizedBox(
+                                            height: 60,
+                                            width: double.infinity,
+                                            child: CustomPaint(
+                                                painter: StyleSketch(
+                                                    field.key,
+                                                    e.key,
+                                                    active
+                                                        ? c.primary
+                                                        : c.onSurfaceVariant)))),
                                     if (active)
                                       PositionedDirectional(
                                           top: 0,
@@ -505,8 +542,24 @@ class StyleSketch extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
-    final fill = Paint()..color = color.withAlpha(24);
+    final fill = Paint()
+      ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withAlpha(120),
+            color.withAlpha(20),
+            color.withAlpha(85),
+            color.withAlpha(38)
+          ],
+          stops: const [
+            0,
+            .38,
+            .7,
+            1
+          ]).createShader(const Rect.fromLTWH(12, 8, 76, 54));
     void shape(Path p) {
+      canvas.drawShadow(p, const Color(0x77213947), 3, false);
       canvas.drawPath(p, fill);
       canvas.drawPath(p, pen);
     }
@@ -620,6 +673,19 @@ class StyleSketch extends CustomPainter {
         if (choice == 'none') {
           canvas.drawCircle(const Offset(50, 35), 20, pen);
           line(36, 49, 64, 21);
+        } else if (choice == 'left' || choice == 'right') {
+          final x = choice == 'left' ? 62.0 : 16.0;
+          line(12, 10, 88, 10);
+          line(12, 10, 12, 60);
+          line(88, 10, 88, 60);
+          shape(Path()
+            ..moveTo(x, 19)
+            ..relativeLineTo(22, 0)
+            ..relativeLineTo(0, 25)
+            ..relativeLineTo(-11, 7)
+            ..relativeLineTo(-11, -7)
+            ..close());
+          line(x, 25, x + 22, 25);
         } else if (choice == 'side' || choice == 'both') {
           line(22, 9, 18, 60);
           line(78, 9, 82, 60);
@@ -673,6 +739,8 @@ class StyleSketch extends CustomPainter {
                     : 60,
             35);
         break;
+      case 'trouser_style':
+      case 'trouser_pocket':
       case 'waistband':
       case 'card_pattern':
         if (choice == 'arch') {
@@ -694,6 +762,22 @@ class StyleSketch extends CustomPainter {
             ..lineTo(35, 62)
             ..lineTo(18, 62)
             ..close());
+          if (group == 'trouser_style' || group == 'trouser_pocket') {
+            line(18, 17, 82, 17);
+            if (choice == 'gibi') {
+              for (final x in [28.0, 36.0, 64.0, 72.0]) {
+                line(x, 17, x + (x < 50 ? -4 : 4), 46);
+              }
+            }
+            if (choice == 'yes') {
+              rect(59, 21, 77, 39);
+              line(59, 26, 77, 26);
+            }
+            if (choice == 'none') {
+              line(59, 21, 77, 39);
+              line(77, 21, 59, 39);
+            }
+          }
           if (group == 'waistband') {
             line(18, 18, 82, 18);
             if (choice == 'drawstring') {
@@ -715,7 +799,12 @@ class StyleSketch extends CustomPainter {
         for (int j = 0; j < 5; j++) {
           line(12 + j * 15.0, 35, 21 + j * 15.0, 35);
         }
-        if (group == 'thread') {
+        if (group == 'thread' && choice == 'double') {
+          for (int j = 0; j < 5; j++) {
+            line(12 + j * 15.0, 45, 21 + j * 15.0, 45);
+          }
+        }
+        if (group == 'thread' && choice == 'shiny') {
           line(50, 12, 50, 24);
           line(44, 18, 56, 18);
         }

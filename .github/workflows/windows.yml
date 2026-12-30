@@ -37,6 +37,6 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Dot-Tailor-Offline-Windows-0.8.8
+          name: Dot-Tailor-Offline-Windows-0.8.9
           path: build/installer/*.exe
           if-no-files-found: error

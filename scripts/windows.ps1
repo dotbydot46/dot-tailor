@@ -28,7 +28,7 @@ if (Get-Command magick -ErrorAction SilentlyContinue) {
 if ($PrepareOnly) {return}
 if ($Offline) {
   Invoke-FlutterStep pub get
-  Invoke-FlutterStep build windows --release --build-name=0.8.8 --build-number=38 --dart-define=DOT_LOCAL_ONLY=true
+  Invoke-FlutterStep build windows --release --build-name=0.8.9 --build-number=39 --dart-define=DOT_LOCAL_ONLY=true
 } else {
 # The pilot uses the same public client settings as Android. No privileged keys.
 if (!$env:SUPABASE_URL -or !$env:SUPABASE_KEY) {

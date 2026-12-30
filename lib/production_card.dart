@@ -130,8 +130,8 @@ class _ProductionCardState extends State<ProductionCard> {
   }
 
   String actionLabel(String key) => key == 'contact'
-      ? local(
-          'Contact customer', 'له مشتري سره اړیکه ونیسئ', 'با مشتری تماس بگیرید')
+      ? local('Contact customer', 'له مشتري سره اړیکه ونیسئ',
+          'با مشتری تماس بگیرید')
       : key == 'next' && widget.next == 'Quality check'
           ? local('Complete stitching', 'جوړه وګنډل شوه', 'دوخت لباس تکمیل شد')
           : key == 'next' && widget.next != 'Ready'
@@ -368,70 +368,103 @@ class _ProductionCardState extends State<ProductionCard> {
                                           Color(0xff0a615e)
                                         ])),
                                     padding: const EdgeInsets.all(18),
-                                    child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(children: [
-                                            Expanded(
-                                                child: Text('#${o['number']}',
-                                                    style: type.titleLarge
-                                                        ?.copyWith(
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                            color:
-                                                                Colors.white))),
-                                            Flexible(
-                                                child: Container(
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                        horizontal: 12,
-                                                        vertical: 6),
-                                                    decoration: BoxDecoration(
-                                                        color: const Color(
-                                                            0xffbef6e6),
-                                                        borderRadius:
-                                                            BorderRadius
-                                                                .circular(16)),
-                                                    child: Tr(stage,
-                                                        style: type
-                                                            .labelLarge
-                                                            ?.copyWith(
-                                                                color: const Color(
-                                                                    0xff074a41),
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .bold))))
-                                          ]),
-                                          if (widget.customer != null) ...[
-                                            const SizedBox(height: 6),
-                                            Text(widget.customer!,
-                                                style: type.headlineSmall
+                                    child: Row(children: [
+                                      Expanded(
+                                          child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                            Text('#${o['number']}',
+                                                textDirection:
+                                                    TextDirection.ltr,
+                                                style: type.titleMedium
                                                     ?.copyWith(
-                                                        color: Colors.white,
+                                                        color: const Color(
+                                                            0xff91edda),
                                                         fontWeight:
-                                                            FontWeight.bold))
-                                          ],
-                                          const SizedBox(height: 6),
-                                          Row(children: [
-                                            const Icon(Icons.checkroom_rounded,
-                                                color: Colors.white70,
-                                                size: 19),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                                child: Text(
-                                                    [
-                                                      tr(context,
-                                                          val(o, 'garment')),
-                                                      if (o['quantity'] != null)
-                                                        val(o, 'quantity')
-                                                    ].join(' × '),
-                                                    style: type.titleMedium
-                                                        ?.copyWith(
-                                                            color:
-                                                                Colors.white)))
-                                          ])
-                                        ])),
+                                                            FontWeight.w700)),
+                                            if (widget.customer != null) ...[
+                                              const SizedBox(height: 6),
+                                              Text(widget.customer!,
+                                                  style: type.headlineSmall
+                                                      ?.copyWith(
+                                                          color: Colors.white,
+                                                          fontWeight:
+                                                              FontWeight.bold))
+                                            ],
+                                            const SizedBox(height: 6),
+                                            Row(children: [
+                                              const Icon(
+                                                  Icons.checkroom_rounded,
+                                                  color: Colors.white70,
+                                                  size: 19),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                  child: Text(
+                                                      [
+                                                        tr(context,
+                                                            val(o, 'garment')),
+                                                        if (o['quantity'] !=
+                                                            null)
+                                                          val(o, 'quantity')
+                                                      ].join(' × '),
+                                                      style: type.titleMedium
+                                                          ?.copyWith(
+                                                              color: Colors
+                                                                  .white)))
+                                            ])
+                                          ])),
+                                      const SizedBox(width: 14),
+                                      Flexible(
+                                          child: Align(
+                                              alignment: AlignmentDirectional
+                                                  .centerEnd,
+                                              child: Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                      horizontal: 16,
+                                                      vertical: 12),
+                                                  decoration: BoxDecoration(
+                                                      color:
+                                                          stage == 'With worker'
+                                                              ? const Color(
+                                                                  0xffffe9aa)
+                                                              : const Color(
+                                                                  0xffb9f5e0),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              14)),
+                                                  child: Column(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                            stage ==
+                                                                    'With worker'
+                                                                ? Icons
+                                                                    .content_cut
+                                                                : Icons
+                                                                    .assignment_outlined,
+                                                            color: const Color(
+                                                                0xff163d38)),
+                                                        const SizedBox(
+                                                            height: 4),
+                                                        Tr(stage,
+                                                            textAlign: TextAlign
+                                                                .center,
+                                                            style: type
+                                                                .titleMedium
+                                                                ?.copyWith(
+                                                                    color: const Color(
+                                                                        0xff163d38),
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .bold))
+                                                      ]))))
+                                    ])),
+                                if (widget.printSaved != null &&
+                                    MediaQuery.sizeOf(context).width >= 850)
+                                  _SavedPrintBar(widget.printSaved!),
                                 if (facts.isNotEmpty)
                                   Padding(
                                       padding: const EdgeInsets.all(16),
@@ -523,7 +556,9 @@ class _ProductionCardState extends State<ProductionCard> {
                                   child: Text(actionLabel(key)))),
                     ]))),
         bottomNavigationBar: widget.printSaved != null
-            ? _SavedPrintBar(widget.printSaved!)
+            ? (MediaQuery.sizeOf(context).width >= 850
+                ? null
+                : _SavedPrintBar(widget.printSaved!))
             : desktop
                 ? SafeArea(
                     child: Material(
