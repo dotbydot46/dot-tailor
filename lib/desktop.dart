@@ -944,23 +944,20 @@ extension _Desktop on _WorkspaceState {
                 child: tab < 2
                     ? board()
                     : Column(children: [
-                        if (tab == 2 || tab == 3 && owner)
+                        if (tab == 3 && owner)
                           Align(
                               alignment: AlignmentDirectional.centerEnd,
                               child: Padding(
                                   padding:
                                       const EdgeInsets.fromLTRB(18, 16, 18, 0),
                                   child: FilledButton.icon(
-                                      onPressed: tab == 2
-                                          ? () => customerForm()
-                                          : () => employeeForm(),
+                                      onPressed: () => employeeForm(),
                                       icon: const Icon(Icons.add),
-                                      label: Tr(tab == 2
-                                          ? 'New customer'
-                                          : 'Add employee')))),
+                                      label: const Tr('Add employee')))),
                         Expanded(
                             child: tab == 2
                                 ? CustomerDirectory(
+                                    onAdd: () => customerForm(),
                                     customers: customers,
                                     orders: orders,
                                     onOpen: customerDetail,
