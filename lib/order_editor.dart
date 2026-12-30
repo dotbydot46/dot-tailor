@@ -218,6 +218,10 @@ class _OrderEditorState extends State<OrderEditor>{
  if(problem==null)Card(child:Padding(padding:const EdgeInsets.all(16),child:pair('Balance',money(balance))))
  else if(total.text.isNotEmpty)Tr(problem!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
  ]else...[
+ Wrap(spacing:8,runSpacing:4,children:[
+   ActionChip(avatar:const Icon(Icons.straighten,size:18),label:const Tr('Change measurements or design'),onPressed:()=>setState(()=>step=0)),
+   ActionChip(avatar:const Icon(Icons.edit_calendar_outlined,size:18),label:const Tr('Edit delivery and payment'),onPressed:()=>setState(()=>step=1)),
+ ]),
  section(Icons.person_outline,'Customer',[
  pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',parseOrderQuantity(quantity.text).toString()),
  pair('Due',orderDate(due)),if(selectedEmployee!=null)pair('Employee',orderValue(selectedEmployee,'name')),
@@ -270,15 +274,28 @@ class ProductionProgress extends StatelessWidget{
 
 final _phoneFormatting = RegExp(r'[\s()+.\-\u200e\u200f]');
 
+// Keep the stored spelling. Only compare canonical forms for search and warnings.
+String phoneKey(String raw) {
+  final digits = normalizeOrderNumber(raw).replaceAll(_phoneFormatting, '');
+  if (!RegExp(r'^\d+$').hasMatch(digits)) return '';
+  final afghan = RegExp(r'^(?:0093|93|0)(7\d{8})$').firstMatch(digits);
+  return afghan == null ? digits : '0${afghan[1]}';
+}
+
+bool matchesPhone(String phone, String query) {
+  final key = phoneKey(query);
+  if (key.isEmpty) return false;
+  return phoneKey(phone).contains(key) ||
+      normalizeOrderNumber(phone).replaceAll(_phoneFormatting, '').contains(
+          normalizeOrderNumber(query).replaceAll(_phoneFormatting, ''));
+}
+
 bool matchesCustomer(OrderRow customer, String query) {
   final term = normalizeOrderNumber(query).toLowerCase();
   if (term.isEmpty) return true;
   final name = normalizeOrderNumber(orderValue(customer, 'name'));
   if (name.toLowerCase().contains(term)) return true;
-  final digits = term.replaceAll(_phoneFormatting, '');
-  if (!RegExp(r'^\d+$').hasMatch(digits)) return false;
-  final phone = normalizeOrderNumber(orderValue(customer, 'phone'));
-  return phone.replaceAll(_phoneFormatting, '').contains(digits);
+  return matchesPhone(orderValue(customer, 'phone'), term);
 }
 
 class WorkspaceSearchField extends StatefulWidget {

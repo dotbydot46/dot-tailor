@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Offline':['اړیکه نشته','بدون اتصال'],
+ 'Connection timed out':['د اړیکې وخت پای ته ورسېد','مهلت اتصال پایان یافت'],
+ 'Last exported copy':['وروستۍ جلا خوندي شوې کاپي','آخرین نسخهٔ صادرشده'],
+ 'Save a backup copy':['یوه بله کاپي خوندي کړئ','یک نسخهٔ پشتیبان ذخیره کنید'],
+ 'Keep a weekly copy on a separate drive.':['هره اوونۍ یوه کاپي په جلا ډرایو کې وساتئ.','هر هفته یک نسخه را در حافظهٔ جداگانه نگه دارید.'],
+ 'Phone already registered':['دا شمېره مخکې ثبت شوې ده','این شماره قبلاً ثبت شده است'],
+ 'Another customer uses this number.':['بل مشتري هم دا شمېره کاروي.','مشتری دیگری از این شماره استفاده می‌کند.'],
+ 'Choose a customer or save a shared number.':['مشتري وټاکئ یا همدا شمېره د دواړو لپاره خوندي کړئ.','مشتری را انتخاب کنید یا شماره را برای هر دو ذخیره کنید.'],
+ 'Save anyway':['بیا هم خوندي کړئ','با آن هم ذخیره کنید'],
+ 'Edit delivery and payment':['د سپارلو نېټه او پیسې سمې کړئ','ویرایش تاریخ تحویل و پرداخت'],
  'Hip':['کوناټي','باسن'],
  'Knee':['زنګون','زانو'],
  'Inside leg':['د پښې دننۍ اوږدوالی','طول داخل پا'],

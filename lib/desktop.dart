@@ -168,30 +168,42 @@ extension _Desktop on _WorkspaceState {
     final book = owner && !home ? PaymentBook(orders, payments, today) : null;
     final staffed = employees.any((e) => e['active'] == true) ||
         orders.any((o) => active(o) && o['employee_id'] != null);
+    final customerIndex = {for (final c in customers) c['id']: c};
+    final employeeIndex = {for (final e in employees) e['id']: e};
+    final query = normalizeOrderNumber(search).toLowerCase();
     final list = orders.reversed.where((o) {
       final job = jobFor(o);
       if (home) return active(o);
-      final text = [
-        o['number'],
-        if (hybrid) 'L-${val(o, 'id').split('-').first.toUpperCase()}',
-        customerName(o),
-        employeeName(o),
-        val(o, 'garment'),
-        tr(context, val(o, 'garment')),
-        find(customers, o['customer_id'])?['phone']
-      ].join(' ');
-      return normalizeOrderNumber(text).toLowerCase().contains(
-              normalizeOrderNumber(search)
-                  .replaceFirst('#', '')
-                  .toLowerCase()) &&
-          (book != null && paymentFilters.contains(orderFilter)
-              ? book.matches(o, orderFilter)
-              : ['Due today', 'Overdue'].contains(orderFilter)
-                  ? matchesWork(o, orderFilter, today)
-                  : orderFilter == 'Worker overdue'
-                      ? workerLate(o, job, today)
-                      : orderFilter == 'All' ||
-                          deskStage(o, job) == orderFilter);
+      if (query.startsWith('#')) {
+        final prefix = query.substring(1).trim();
+        final number = normalizeOrderNumber(val(o, 'number')).toLowerCase();
+        final temporary = "l-${val(o, 'id').split('-').first.toLowerCase()}";
+        if (!number.startsWith(prefix) &&
+            !(hybrid && temporary.startsWith(prefix))) return false;
+      }
+      final customer = customerIndex[o['customer_id']];
+      if (query.isNotEmpty &&
+          !query.startsWith('#') &&
+          !matchesPhone(customer?['phone']?.toString() ?? '', query)) {
+        final text = [
+          o['number'],
+          if (hybrid) 'L-${val(o, 'id').split('-').first.toUpperCase()}',
+          customer?['name'] ?? '',
+          employeeIndex[o['employee_id']]?['name'] ?? '',
+          val(o, 'garment'),
+          tr(context, val(o, 'garment')),
+          customer?['phone'] ?? ''
+        ].join(' ');
+        if (!normalizeOrderNumber(text).toLowerCase().contains(query))
+          return false;
+      }
+      return (book != null && paymentFilters.contains(orderFilter)
+          ? book.matches(o, orderFilter)
+          : ['Due today', 'Overdue'].contains(orderFilter)
+              ? matchesWork(o, orderFilter, today)
+              : orderFilter == 'Worker overdue'
+                  ? workerLate(o, job, today)
+                  : orderFilter == 'All' || deskStage(o, job) == orderFilter);
     }).toList();
     if (home) {
       list.sort((a, b) {
@@ -302,6 +314,27 @@ extension _Desktop on _WorkspaceState {
               heading(),
               const SizedBox(height: 20),
               if (home) ...[
+                if (owner && backup?.exportDue(DateTime.now()) == true)
+                  Card(
+                      child: ListTile(
+                    leading: Icon(Icons.shield_outlined, color: colors.primary),
+                    title: const Tr('Save a backup copy'),
+                    subtitle:
+                        const Tr('Keep a weekly copy on a separate drive.'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      final restored = await Navigator.push<bool>(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => BackupPage(backup!)));
+                      if (!mounted) return;
+                      if (restored == true) {
+                        widget.onSwitch();
+                      } else {
+                        rebuildDesk();
+                      }
+                    },
+                  )),
                 Wrap(spacing: 10, runSpacing: 6, children: [
                   for (final key in [
                     'Due today',

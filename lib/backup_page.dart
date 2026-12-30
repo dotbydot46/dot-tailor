@@ -314,6 +314,9 @@ class _BackupPageState extends State<BackupPage> {
                                       if (vault.last != null)
                                         Text(
                                             '${tr(context, "Last verified")}  ${stamp(vault.last!)}'),
+                                      if (vault.lastExport != null)
+                                        Text(
+                                            '${tr(context, "Last exported copy")}  ${stamp(vault.lastExport!)}'),
                                       if (vault.db.hybrid)
                                         Text(
                                             "${tr(context, 'Pending sync')} · $pending"),

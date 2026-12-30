@@ -108,7 +108,11 @@ void main() {
       () async {
     final usb = Directory('${dir.path}/USB')..createSync();
     final original = db.snapshot();
+    expect(b.exportDue(DateTime.now()), isTrue);
     final file = await b.exportTo(usb);
+    final reopened = ShopBackup(db);
+    expect(reopened.exportDue(DateTime.now()), isFalse);
+    expect(reopened.exportDue(b.lastExport!.add(const Duration(days: 7))), isTrue);
     expect(file.existsSync(), isTrue);
     expect(b.files, hasLength(1));
     expect(usb.listSync(recursive: true).whereType<File>(), hasLength(1));
@@ -136,6 +140,7 @@ void main() {
     final usb = Directory('${dir.path}/USB')..createSync();
     File('${usb.path}/Dot Tailor Backups').createSync();
     await expectLater(b.exportTo(usb), throwsA(anything));
+    expect(b.exportDue(DateTime.now()), isTrue);
     expect(b.busy, isFalse);
     expect((await b.verify(b.files.single))['data'], db.snapshot());
     expect(b.needsBackup(b.last!), isFalse);

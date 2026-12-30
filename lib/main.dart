@@ -12,6 +12,7 @@ import 'measurement_studio.dart';
 import 'garment_preferences.dart';
 import 'localisation.dart';
 import 'order_editor.dart';
+import 'draft_guard.dart';
 import 'customer_directory.dart';
 import 'pashto.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -364,13 +365,16 @@ Future<T?> stableDialog<T>(BuildContext context, WidgetBuilder builder) async {
   return result;
 }
 
-Future<Map<String,String>?> editFields(BuildContext context,String title,List<Field> fields) =>
-  stableDialog<Map<String,String>>(context, (_) => _FieldsDialog(title: title, fields: fields));
+Future<Map<String,String>?> editFields(BuildContext context,String title,List<Field> fields,
+    {List<RowData> Function(String)? duplicates, ValueChanged<RowData>? onExisting}) =>
+  stableDialog<Map<String,String>>(context, (_) => _FieldsDialog(title: title, fields: fields, duplicates:duplicates, onExisting:onExisting));
 
 class _FieldsDialog extends StatefulWidget {
   final String title;
   final List<Field> fields;
-  const _FieldsDialog({required this.title, required this.fields});
+  final List<RowData> Function(String)? duplicates;
+  final ValueChanged<RowData>? onExisting;
+  const _FieldsDialog({required this.title, required this.fields, this.duplicates, this.onExisting});
   @override State<_FieldsDialog> createState() => _FieldsDialogState();
 }
 
@@ -387,14 +391,51 @@ class _FieldsDialogState extends State<_FieldsDialog> {
     for (final controller in controllers.values) { controller.dispose(); }
     super.dispose();
   }
-  void close(bool save) {
+  Future<void> close(bool save) async {
     if (closing || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (!save && widget.duplicates != null) {
+      await leaveDraft(context,changed:widget.fields.any((f)=>controllers[f.key]!.text!=f.value));
+      return;
+    }
     if (save && !(form.currentState?.validate() ?? false)) return;
+    if (save && widget.duplicates != null) {
+      final matches = widget.duplicates!(controllers['phone']!.text);
+      if (matches.isNotEmpty) {
+        closing = true;
+        final result = await stableDialog<Object>(context,(ctx)=>AlertDialog(
+          icon: const Icon(Icons.people_outline),
+          title: const Tr('Phone already registered'),
+          content: SizedBox(width:380,child:SingleChildScrollView(child:Column(
+            mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Tr(widget.onExisting==null?'Another customer uses this number.':'Choose a customer or save a shared number.'),
+              for(final row in matches) ListTile(
+                contentPadding:EdgeInsets.zero,
+                title:Text(val(row,'name')),subtitle:Text(val(row,'phone'),textDirection:TextDirection.ltr),
+                trailing:widget.onExisting==null?null:const Icon(Icons.arrow_forward_ios,size:16),
+                onTap:widget.onExisting==null?null:()=>Navigator.pop(ctx,row)),
+            ]))),
+          actions:[
+            TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Tr('Save anyway')),
+            FilledButton(autofocus:true,onPressed:()=>Navigator.pop(ctx),child:const Tr('Keep editing')),
+          ],
+        ));
+        if(!mounted)return;
+        if(result is RowData){
+          widget.onExisting!(result);
+          Navigator.pop(context);
+          return;
+        }
+        if(result!=true){closing=false;return;}
+      }
+    }
     closing = true;
     FocusScope.of(context).unfocus();
     Navigator.of(context).pop(save ? {for (final e in controllers.entries) e.key: e.value.text.trim()} : null);
   }
-  @override Widget build(BuildContext context) => AlertDialog(
+  @override Widget build(BuildContext context) => PopScope(
+    canPop:widget.duplicates==null,
+    onPopInvokedWithResult:(popped,_){if(!popped)close(false);},
+    child:AlertDialog(
     title: Tr(widget.title),
     content: Form(key: form, child: SizedBox(width: 420, child: SingleChildScrollView(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -427,7 +468,7 @@ class _FieldsDialogState extends State<_FieldsDialog> {
       TextButton(onPressed: () => close(false), child: const Tr('Cancel')),
       FilledButton(onPressed: () => close(true), child: const Tr('Save')),
     ],
-  );
+  ));
 }
 void showError(BuildContext c,Object error){if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(SnackBar(content:Text(localError(LanguageScope.of(c),'$error'))));}
 
@@ -520,7 +561,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.8.6-pilot'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.8.7-pilot'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
   ]));
  }
 }
@@ -573,7 +614,10 @@ class _WorkspaceState extends State<Workspace>{
  Future<void> automaticBackup()async{
    final b=backup;
    if(!mounted||b==null||b.busy)return;
-   if(!b.needsBackup(DateTime.now()))return;
+   if(!b.needsBackup(DateTime.now())){
+     if(b.exportDue(DateTime.now()) && tab==0)rebuildDesk();
+     return;
+   }
    final prior=b.failed;
    try{await b.save(automatic:true);}catch(_){
      if(mounted&&!prior)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Backup failed')));
@@ -629,15 +673,25 @@ class _WorkspaceState extends State<Workspace>{
   },
  )));
  if(!mounted)return;
+ if(selected==null)rebuildDesk();
  if(selected=='switch'){widget.onSwitch();}
  if(selected=='logout'){await api.auth.signOut();}
  }
- Future<RowData?> customerForm([RowData? c]) async {
+ Future<RowData?> customerForm([RowData? c,bool ordering=false]) async {
+   RowData? existing;
    final d=await editFields(context,c==null?'Add customer':'Edit customer',[
      Field('name','Full name',c?['name']??''),
      Field('phone',c==null?'Phone':'Phone (optional)',c?['phone']??'',null,c==null),
      Field('notes','Notes',c?['notes']??'',null,false),
-   ]);
+   ],duplicates:(phone){
+     final key=phoneKey(phone);
+     if(key.isEmpty || c!=null && key==phoneKey(val(c,'phone')))return [];
+     return customers.where((r)=>r['archived']!=true && (c==null||r['id']!=c['id']) && phoneKey(val(r,'phone'))==key).toList();
+   },onExisting:c!=null?null:(row)=>existing=row);
+   if(existing!=null && mounted){
+     if(!ordering) await customerDetail(existing!);
+     return existing;
+   }
    if(d==null||!mounted||busy)return null;
    final fields={'full_name':d['name'],'phone':d['phone'],'notes':d['notes']};
    if(c!=null){
@@ -702,7 +756,7 @@ class _WorkspaceState extends State<Workspace>{
  Future<void> orderForm() async {
  final route=MaterialPageRoute<RowData>(builder:(_)=>OrderCustomerPage(
  customers:()=>customers.where((c)=>c['archived']!=true).toList(),
- onAdd:()=>customerForm()));
+ onAdd:()=>customerForm(null,true)));
  final c=await Navigator.of(context).push(route);await route.completed;
  if(c==null||!mounted)return;
  await startCustomerOrder(c);

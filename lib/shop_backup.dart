@@ -165,6 +165,23 @@ class ShopBackup {
   bool failed = false;
   int saved = -1;
   DateTime? last;
+  File get _exportStamp => File('${db.path}.last-export');
+  late DateTime? lastExport = _readExportStamp();
+  DateTime? _readExportStamp() {
+    try {
+      return DateTime.tryParse(_exportStamp.readAsStringSync())?.toLocal();
+    } on IOException {
+      return null;
+    }
+  }
+
+  bool exportDue(DateTime now) {
+    final stamp = lastExport;
+    return stamp == null ||
+        stamp.isAfter(now) ||
+        now.difference(stamp) >= const Duration(days: 7);
+  }
+
   bool needsBackup(DateTime now) {
     final t = last;
     return failed ||
@@ -241,7 +258,16 @@ class ShopBackup {
       try {
         await local.copy(partial.path);
         await _workerTrial(partial.path, _key);
-        return await partial.rename(output.path);
+        final copy = await partial.rename(output.path);
+        final verified = DateTime.now();
+        lastExport = verified;
+        try {
+          _exportStamp.writeAsStringSync(verified.toUtc().toIso8601String(),
+              flush: true);
+        } on IOException {
+          // The copy is verified. If the reminder cannot persist, show it next launch.
+        }
+        return copy;
       } finally {
         if (partial.existsSync()) partial.deleteSync();
       }

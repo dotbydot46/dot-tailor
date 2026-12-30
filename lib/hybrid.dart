@@ -163,6 +163,10 @@ extension _HybridDesk on _WorkspaceState {
         }
         lastLoaded = DateTime.now();
       }
+    } on SocketException {
+      syncLabel = 'Offline';
+    } on TimeoutException {
+      syncLabel = 'Connection timed out';
     } on IncompleteSync {
       syncLabel = 'Sync conflict';
     } on PostgrestException catch (e) {
@@ -175,8 +179,11 @@ extension _HybridDesk on _WorkspaceState {
             ? 'Sync conflict'
             : 'Pending sync';
       }
-    } catch (_) {
-      syncLabel = 'Pending sync';
+    } catch (e) {
+      syncLabel = e is AuthRetryableFetchException ||
+              e.toString().contains('SocketException')
+          ? 'Offline'
+          : 'Pending sync';
     }
     if (mounted) rebuildDesk();
   }
@@ -211,9 +218,18 @@ extension _HybridDesk on _WorkspaceState {
     final label = n > 0 && syncLabel == 'Synced' ? 'Pending sync' : syncLabel;
     return ActionChip(
         avatar: Icon(
-            label == 'Synced'
-                ? Icons.cloud_done_outlined
-                : Icons.cloud_off_outlined,
+            switch (label) {
+              'Synced' => Icons.cloud_done_outlined,
+              'Syncing' => Icons.sync,
+              'Pending sync' => Icons.cloud_upload_outlined,
+              'Offline' || 'Connection timed out' => Icons.cloud_off_outlined,
+              _ => Icons.warning_amber_rounded,
+            },
+            color: label == 'Synced'
+                ? Theme.of(context).colorScheme.primary
+                : label == 'Syncing' || label == 'Pending sync'
+                    ? null
+                    : Theme.of(context).colorScheme.error,
             size: 18),
         label: Text('${tr(context, label)}${n == 0 ? "" : " · $n"}'),
         onPressed: busy
