@@ -6,10 +6,11 @@ class CustomerRecords extends StatelessWidget {
       required this.customer,
       required this.records,
       required this.orders,
-      this.canOrder = false});
+      this.canOrder = false,
+      this.showPayments = false});
   final RowData customer;
   final List<RowData> records, orders;
-  final bool canOrder;
+  final bool canOrder, showPayments;
 
   @override
   Widget build(BuildContext context) =>
@@ -24,6 +25,10 @@ class CustomerRecords extends StatelessWidget {
         final active = orders
             .where((o) => !['Delivered', 'Cancelled'].contains(o['status']))
             .length;
+        final paymentButton = IconButton(
+            tooltip: tr(context, 'Payment history'),
+            icon: const Icon(Icons.account_balance_wallet_outlined),
+            onPressed: () => Navigator.pop(context, 'payments'));
         final edit = IconButton(
             tooltip: tr(context, 'Edit'),
             icon: const Icon(Icons.edit_outlined),
@@ -266,6 +271,7 @@ class CustomerRecords extends StatelessWidget {
                                               runSpacing: 6,
                                               children: [
                                             edit,
+                                            if (showPayments) paymentButton,
                                             OutlinedButton.icon(
                                                 onPressed: () => Navigator.pop(
                                                     context, 'measure'),
@@ -309,7 +315,7 @@ class CustomerRecords extends StatelessWidget {
                                 style: const TextStyle(
                                     fontSize: 14, color: Colors.white70))
                         ]),
-                    actions: [edit]),
+                    actions: [if (showPayments) paymentButton, edit]),
                 body: SafeArea(
                     child: Column(children: [
                   TabBar(tabs: [

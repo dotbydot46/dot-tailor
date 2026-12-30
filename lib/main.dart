@@ -27,6 +27,7 @@ part 'desktop_monitor.dart';
 part 'hybrid.dart';
 part 'desktop.dart';
 part 'corrections.dart';
+part 'payments.dart';
 part 'print_sheets.dart';
 
 const url = String.fromEnvironment('SUPABASE_URL');
@@ -520,7 +521,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr('Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.8.3-pilot'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} 0.8.4-pilot'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
   ]));
  }
 }
@@ -581,7 +582,22 @@ class _WorkspaceState extends State<Workspace>{
    if(mounted&&b.failed!=prior)setState((){});
  }
  @override void dispose(){exchangeTimer?.cancel();backupTimer?.cancel();super.dispose();}
- Future<List<RowData>> fetch(String table)=>api.from(table).select().eq('shop_id',shop).then(rows);
+ Future<List<RowData>> fetchOrders()async{
+   final data=<RowData>[];
+   for(int offset=0;;offset+=400){
+     final page=rows(await api.rpc('v03_orders',params:{'s':shop}).order('created_at').order('id').range(offset,offset+399));
+     data.addAll(page);
+     if(page.length<400)return data;
+   }
+ }
+ Future<List<RowData>> fetch(String table)async{
+   final data=<RowData>[];
+   for(int offset=0;;offset+=400){
+     final page=rows(await api.from(table).select().eq('shop_id',shop).order('id').range(offset,offset+399));
+     data.addAll(page);
+     if(page.length<400)return data;
+   }
+ }
  Future<void> refresh() async{reportRows=null;if(mounted)setState((){busy=true;error=null;});try{
  final db=local;
  if(db!=null){
@@ -593,14 +609,14 @@ class _WorkspaceState extends State<Workspace>{
    if(mounted)setState(()=>busy=false);
    return;
  }
- final latest=await api.from('shops').select('name,currency,unit').eq('id',shop).maybeSingle();if(latest!=null)loadedSettings=Map<String,dynamic>.from(latest);if(worker){orders=rows(await api.rpc('v03_worker_jobs',params:{'s':shop}));}else{customers=(await fetch('customers')).map((c)=>{...c,'name':c['full_name']}).toList();employees=await fetch('employees');orders=rows(await api.rpc('v03_orders',params:{'s':shop}));payments=owner?await fetch('payments'):[];
+ final latest=await api.from('shops').select('name,currency,unit').eq('id',shop).maybeSingle();if(latest!=null)loadedSettings=Map<String,dynamic>.from(latest);if(worker){orders=rows(await api.rpc('v03_worker_jobs',params:{'s':shop}));}else{customers=(await fetch('customers')).map((c)=>{...c,'name':c['full_name']}).toList();employees=await fetch('employees');orders=await fetchOrders();payments=owner?await fetch('payments'):[];
  if(desk){
    final items=rows(await api.from('order_items').select('order_id,jobs(id,state,stage,due_date,employee_id)').eq('shop_id',shop).eq('cancelled',false));
    jobs=desktopJobs(items);
     lastLoaded=DateTime.now();
  }}if(mounted)setState(()=>busy=false);}catch(e){if(mounted)setState((){error='$e';busy=false;});}}
  Future<void> action(Future<void> Function() work) async{if(busy||!mounted)return;setState(()=>busy=true);try{await work();await refresh();}catch(e){if(mounted){setState(()=>busy=false);showError(context,e);}}}
- RowData? find(List<RowData> data,dynamic id)=>data.where((r)=>r['id']==id).firstOrNull;String customerName(RowData o)=>find(customers,o['customer_id'])?['name']?.toString()??'Customer';String employeeName(RowData o)=>find(employees,o['employee_id'])?['name']?.toString()??'Unassigned';num received(RowData o)=>payments.where((p)=>p['order_id']==o['id']).fold<num>(0,(a,p)=>a+money(p['amount']));num remaining(RowData o)=>money(o['price'])-received(o);bool active(RowData o)=>!['Delivered','Cancelled'].contains(o['status']);
+ RowData? find(List<RowData> data,dynamic id)=>data.where((r)=>r['id']==id).firstOrNull;String customerName(RowData o)=>find(customers,o['customer_id'])?['name']?.toString()??'Customer';String employeeName(RowData o)=>find(employees,o['employee_id'])?['name']?.toString()??'Unassigned';num received(RowData o)=>payments.where((p)=>p['order_id']==o['id']).fold<num>(0,(a,p)=>a+money(p['amount']));num remaining(RowData o)=>(paymentCents(o['price'])-paymentCents(received(o)))/100;bool active(RowData o)=>!['Delivered','Cancelled'].contains(o['status']);
 
  Future<void> openSettings() async {
  final selected=await Navigator.of(context).push<String>(MaterialPageRoute(builder:(_)=>TailorSettings(
@@ -669,7 +685,7 @@ class _WorkspaceState extends State<Workspace>{
      final records=await measurements(c);
      if(!mounted)return;
      final route=MaterialPageRoute<String>(builder:(_)=>CustomerRecords(
-       customer:c,records:records,canOrder:owner&&c["archived"]!=true,
+       customer:c,records:records,canOrder:owner&&c["archived"]!=true,showPayments:desk&&owner,
        orders:orders.where((o)=>o['customer_id']==c['id']).toList(),
      ));
      final choice=await Navigator.of(context).push(route);
@@ -678,6 +694,7 @@ class _WorkspaceState extends State<Workspace>{
      if(choice=='edit')await customerForm(c);
      if(choice=='order'&&owner)await startCustomerOrder(c);
      if(choice=='measure')await addMeasure(c,records);
+     if(choice=='payments')await paymentHistory(c['id']);
    } catch(e){if(mounted)showError(context,e);}
  }
  Future<void> employeeForm([RowData? e]) async{final d=await editFields(context,e==null?'Add employee':'Edit employee',[Field('name','Name',e?['name']??''),Field('phone','Phone',e?['phone']??'',null,false),Field('role_name','Role',e?['role_name']??'Tailor')]);if(d==null||!mounted)return;await action(()async{final r=d;if(local!=null){local!.save('employees',r,e?['id']);return;}if(e==null){await api.from('employees').insert({'shop_id':shop,...r});}else{await api.from('employees').update(r).eq('shop_id',shop).eq('id',e['id']);}});}
@@ -740,7 +757,7 @@ class _WorkspaceState extends State<Workspace>{
    await deskAction(o,choice);
    return;
  }
- if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){final d=await editFields(context,'Record payment',[Field('amount','Amount',remaining(o).toStringAsFixed(2)),const Field('method','Payment method','Cash',['Cash','Transfer','Other'])]);if(d!=null&&mounted){final amount=parseOrderAmount(d['amount']??'');if(amount==null||amount<=0||amount>remaining(o)){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Enter an amount above zero up to the balance.')));return;}final id=const Uuid().v4();await action(()async{if(local!=null){local!.payment(id,o['id'],amount,d['method']!);return;}await api.rpc('v03_payment',params:{'s':shop,'o':o['id'],'a':amount,'m':d['method'],'request_id':id});});}}else if(choice=='complete'){
+ if(choice=='assign'){final e=await pick('Select employee',employees.where((e)=>e['active']==true).toList(),(r)=>val(r,'name'));if(e!=null&&mounted)await action(()async{await api.rpc('v03_assign',params:{'s':shop,'o':o['id'],'e':e['id']});});}else if(choice=='pay'){await collectPayment(o);}else if(choice=='complete'){
    await action(()async{if(local!=null){local!.change(o['id'],'complete');return;}await api.rpc('simple_complete',params:{'s':shop,'o':o['id']});});
  }else if(choice=='contact'){
    final phone=find(customers,o['customer_id'])?['phone']?.toString().trim()??'';
@@ -880,6 +897,7 @@ class _WorkspaceState extends State<Workspace>{
          TextButton(onPressed:refresh,child:const Tr('Retry'))]);
        if(!snapshot.hasData)return const Center(child:CircularProgressIndicator());
        return ShopReports(orders:snapshot.data!,employees:employees,
+         onBalances:owner&&desk?balances:null,onHistory:owner&&desk?paymentHistory:null,
          customerNames:owner&&desk?{for(final c in customers)c['id']:val(c,'name')}:null,payments:owner?payments:null,currency:val(settings,'currency'));
      });
    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[

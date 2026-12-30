@@ -165,6 +165,7 @@ extension _Desktop on _WorkspaceState {
     );
     final today = dateNow();
     final home = tab == 0;
+    final book = owner && !home ? PaymentBook(orders, payments, today) : null;
     final staffed = employees.any((e) => e['active'] == true) ||
         orders.any((o) => active(o) && o['employee_id'] != null);
     final list = orders.reversed.where((o) {
@@ -183,11 +184,14 @@ extension _Desktop on _WorkspaceState {
               normalizeOrderNumber(search)
                   .replaceFirst('#', '')
                   .toLowerCase()) &&
-          (['Due today', 'Overdue'].contains(orderFilter)
-              ? matchesWork(o, orderFilter, today)
-              : orderFilter == 'Worker overdue'
-                  ? workerLate(o, job, today)
-                  : orderFilter == 'All' || deskStage(o, job) == orderFilter);
+          (book != null && paymentFilters.contains(orderFilter)
+              ? book.matches(o, orderFilter)
+              : ['Due today', 'Overdue'].contains(orderFilter)
+                  ? matchesWork(o, orderFilter, today)
+                  : orderFilter == 'Worker overdue'
+                      ? workerLate(o, job, today)
+                      : orderFilter == 'All' ||
+                          deskStage(o, job) == orderFilter);
     }).toList();
     if (home) {
       list.sort((a, b) {
@@ -447,7 +451,8 @@ extension _Desktop on _WorkspaceState {
                     'Completed',
                     'Awaiting collection',
                     'Delivered',
-                    'Cancelled'
+                    'Cancelled',
+                    if (owner) ...paymentFilters
                   ])
                     ChoiceChip(
                         label: Tr(key),
@@ -605,6 +610,10 @@ extension _Desktop on _WorkspaceState {
                                                     .textTheme.titleSmall
                                                     ?.copyWith(
                                                         color: colors.primary)),
+                                          if (book != null &&
+                                              o['status'] != 'Cancelled')
+                                            Text(
+                                                '${tr(context, book.status(o))} · ${tr(context, 'Balance')} ${fmt(book.due(o) / 100)}'),
                                           if (o['employee_id'] != null)
                                             Text(
                                                 '${employeeName(o)}  ·  ${tr(context, "Worker deadline")}  ${val(jobFor(o) ?? {}, "due_date")}',
@@ -715,7 +724,49 @@ extension _Desktop on _WorkspaceState {
                                                 ]))
                                           ])),
                                       if (showPrice)
-                                        cell(fmt(o['price']), bold: true),
+                                        Expanded(
+                                            flex: 2,
+                                            child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 6),
+                                                child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(fmt(o['price']),
+                                                          textDirection:
+                                                              TextDirection.ltr,
+                                                          style: theme.textTheme
+                                                              .titleSmall),
+                                                      if (book != null &&
+                                                          o['status'] !=
+                                                              'Cancelled')
+                                                        Text(
+                                                            [
+                                                              tr(
+                                                                  context,
+                                                                  book.status(
+                                                                      o)),
+                                                              if (book.due(o) >
+                                                                  0)
+                                                                fmt(book.due(
+                                                                        o) /
+                                                                    100)
+                                                            ].join(' · '),
+                                                            style: theme
+                                                                .textTheme
+                                                                .bodySmall
+                                                                ?.copyWith(
+                                                                    color: book.due(
+                                                                                o) >
+                                                                            0
+                                                                        ? colors
+                                                                            .error
+                                                                        : colors
+                                                                            .primary))
+                                                    ]))),
                                       statusCell(deskStage(o, job)),
                                       if (wide)
                                         cell(o['employee_id'] == null

@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Outstanding balances':['پاتې پیسې','مانده حساب‌ها'],
+ 'Payment history':['د تادیاتو تاریخچه','تاریخچه پرداخت‌ها'],
+ 'Search customers':['مشتری په نوم یا شمېره ولټوئ','جستجوی مشتری با نام یا شماره'],
+ 'Full balance':['ټولې پاتې پیسې','تمام مانده'],
+ 'Balance after payment':['له تادیې وروسته پاتې پیسې','مانده پس از پرداخت'],
+ 'Confirm payment':['تادیه تایید کړئ','تأیید پرداخت'],
+ 'Payment recorded':['تادیه ثبت شوه','پرداخت ثبت شد'],
+ 'Check payment history before retrying.':['له بیا هڅې مخکې د تادیاتو تاریخچه وګورئ.','پیش از تلاش دوباره تاریخچه پرداخت‌ها را ببینید.'],
+ 'This amount was recorded today. Confirm this is another payment.':['دا اندازه نن ثبت شوې ده. تایید کړئ چې دا بله تادیه ده.','این مبلغ امروز ثبت شده است. تأیید کنید که این پرداخت دیگری است.'],
+ 'Collected today':['نن ترلاسه شوې پیسې','دریافتی امروز'],
  'Shirt details':['د کمیس نورې اندازې','جزئیات پیراهن'],
  'Sleeve details':['د لستوڼي اندازې','جزئیات آستین'],
  'Trouser details':['د پرتوګ نورې اندازې','جزئیات تنبان'],

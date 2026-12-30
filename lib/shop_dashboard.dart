@@ -463,12 +463,16 @@ class ShopReports extends StatefulWidget {
       {super.key,
       required this.orders,
       this.customerNames,
+      this.onBalances,
+      this.onHistory,
       this.employees = const [],
       required this.payments,
       required this.currency});
   final List<RowData> orders;
   final List<RowData> employees;
   final Map<dynamic, String>? customerNames;
+  final VoidCallback? onBalances;
+  final ValueChanged<dynamic>? onHistory;
   final List<RowData>? payments;
   final String currency;
   @override
@@ -753,6 +757,7 @@ class _ShopReportsState extends State<ShopReports> {
       if (data.undated > 0)
         line('Undated returns in all time only', '${data.undated}')
     ]);
+    final book = PaymentBook(widget.orders, widget.payments ?? [], dateNow());
     Widget customerPayments() {
       final placedIds = data.placed.map((o) => o['id']).toSet();
       final rows = widget.orders
@@ -803,8 +808,20 @@ class _ShopReportsState extends State<ShopReports> {
                   spacing: 10,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text('$customer   #${val(o, 'number')}',
-                        style: t.titleSmall),
+                    Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('$customer   #${val(o, 'number')}',
+                              style: t.titleSmall),
+                          if (widget.onHistory != null)
+                            IconButton(
+                                tooltip: tr(context, 'Payment history'),
+                                icon: const Icon(
+                                    Icons.account_balance_wallet_outlined,
+                                    size: 19),
+                                onPressed: () =>
+                                    widget.onHistory!(o['customer_id']))
+                        ]),
                     Container(
                         decoration: BoxDecoration(
                             color: color.withAlpha(20),
@@ -914,6 +931,38 @@ class _ShopReportsState extends State<ShopReports> {
             SizedBox(
                 width: (box.maxWidth - 12 * (cols - 1)) / cols, child: tile)
         ]),
+        if (widget.onBalances != null)
+          panel([
+            Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 16,
+                runSpacing: 12,
+                children: [
+                  Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Tr('Collected today', style: t.titleSmall),
+                        Text(
+                            cash(book.today.values
+                                    .fold<int>(0, (a, b) => a + b) /
+                                100),
+                            style: t.headlineSmall?.copyWith(
+                                color: c.primary, fontWeight: FontWeight.bold)),
+                        Wrap(spacing: 16, runSpacing: 4, children: [
+                          for (final e in book.today.entries)
+                            Text(
+                                '${tr(context, e.key)}  ${cash(e.value / 100)}',
+                                style: t.bodySmall)
+                        ])
+                      ]),
+                  OutlinedButton.icon(
+                      onPressed: widget.onBalances,
+                      icon: const Icon(Icons.account_balance_wallet_outlined),
+                      label: Text(
+                          "${tr(context, 'Outstanding balances')} · ${tr(context, 'All time')}  ${cash(book.outstanding.values.fold<int>(0, (a, b) => a + b) / 100)}"))
+                ])
+          ]),
         pair(activity, breakdown),
         if (widget.payments != null) pair(staff, moneyPanel) else staff,
         if (widget.payments != null && widget.customerNames != null)

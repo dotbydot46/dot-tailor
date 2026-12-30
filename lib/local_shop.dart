@@ -319,10 +319,13 @@ class LocalShop {
         if ((p['a'] as num) > 0) _payment(id, id, p['a'], 'Cash', false);
         _enqueue('order', id, {'customer': customer, ...p});
       });
-  void payment(String request, String id, num amount, String method) =>
-      _transaction(() => _payment(request, id, amount, method, true));
+  void payment(String request, String id, num amount, String method,
+          {int? expectedCents}) =>
+      _transaction(() => _payment(request, id, amount, method, true,
+          expectedCents: expectedCents));
   void _payment(
-      String request, String id, num amount, String method, bool queue) {
+      String request, String id, num amount, String method, bool queue,
+      {int? expectedCents}) {
     if (_get('payments', request) != null) return;
     final order = _get('orders', id)!;
     if (order['status'] == 'Cancelled') throw StateError('Cancelled order');
@@ -330,7 +333,12 @@ class LocalShop {
     final paid = list('payments')
         .where((p) => p['order_id'] == id)
         .fold<int>(0, (s, p) => s + ((p['amount'] as num) * 100).round());
-    if (amount <= 0 || paid + (amount * 100).round() > (price * 100).round())
+    if (expectedCents != null && (price * 100).round() - paid != expectedCents)
+      throw StateError('Payment balance changed');
+    if (!amount.isFinite ||
+        amount <= 0 ||
+        (amount * 100).round() / 100 != amount ||
+        paid + (amount * 100).round() > (price * 100).round())
       throw StateError('Invalid payment');
     if (queue)
       _enqueue('pay', id, {
