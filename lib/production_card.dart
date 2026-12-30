@@ -6,11 +6,12 @@ class ProductionCard extends StatefulWidget {
   final Future<void> Function(String)? printSaved;
   final Map<String, String> actions;
   final String? next, customer, employee, total, balance;
-  final bool contactRecorded;
+  final bool contactRecorded, canDuplicate;
   const ProductionCard(
       {super.key,
       this.job,
       this.printSaved,
+      this.canDuplicate = false,
       required this.order,
       required this.actions,
       this.next,
@@ -198,6 +199,8 @@ class _ProductionCardState extends State<ProductionCard> {
               ]))
         ]);
     final facts = [
+      if (val(o, 'colour').isNotEmpty)
+        fact(Icons.palette_outlined, 'Fabric colour', val(o, 'colour')),
       if (widget.employee != null)
         fact(Icons.person_outline, 'Employee', widget.employee!),
       if (workerDate.isNotEmpty)
@@ -323,6 +326,17 @@ class _ProductionCardState extends State<ProductionCard> {
         appBar: AppBar(
             title: Text(local('Production card', 'د ګنډلو کارت', 'کارت خیاطی')),
             actions: [
+              if (widget.canDuplicate)
+                if (MediaQuery.sizeOf(context).width >= 720)
+                  FilledButton.tonalIcon(
+                      onPressed: () => choose('duplicate'),
+                      icon: const Icon(Icons.copy),
+                      label: const Tr('Duplicate order'))
+                else
+                  IconButton(
+                      tooltip: tr(context, 'Duplicate order'),
+                      onPressed: () => choose('duplicate'),
+                      icon: const Icon(Icons.copy)),
               if (widget.actions.containsKey('editOrder'))
                 IconButton(
                     tooltip: tr(context, 'Edit order'),

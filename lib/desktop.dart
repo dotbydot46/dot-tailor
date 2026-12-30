@@ -191,6 +191,7 @@ extension _Desktop on _WorkspaceState {
           customer?['name'] ?? '',
           employeeIndex[o['employee_id']]?['name'] ?? '',
           val(o, 'garment'),
+          val(o, 'colour'),
           tr(context, val(o, 'garment')),
           customer?['phone'] ?? ''
         ].join(' ');
@@ -630,7 +631,12 @@ extension _Desktop on _WorkspaceState {
                                             Expanded(
                                                 flex: 3,
                                                 child: Text(
-                                                    '#${o["number"]}  ${customerName(o)}',
+                                                    [
+                                                      '#${o["number"]}  ${customerName(o)}',
+                                                      if (val(o, 'colour')
+                                                          .isNotEmpty)
+                                                        val(o, 'colour')
+                                                    ].join(' · '),
                                                     style: theme
                                                         .textTheme.titleSmall)),
                                             statusCell(deskStage(o, jobFor(o)))
@@ -747,7 +753,16 @@ extension _Desktop on _WorkspaceState {
                                                               fontWeight:
                                                                   FontWeight
                                                                       .w600)),
-                                                  Text('#${o["number"]}',
+                                                  Text(
+                                                      [
+                                                        '#${o["number"]}',
+                                                        if (val(o, 'colour')
+                                                            .isNotEmpty)
+                                                          val(o, 'colour')
+                                                      ].join(' · '),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
                                                       textDirection:
                                                           TextDirection.ltr,
                                                       style: theme

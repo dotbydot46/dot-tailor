@@ -38,15 +38,18 @@ class OrderEditor extends StatefulWidget{
  final String customer,currency;
  final List<OrderRow> measurements,employees;
  final String defaultUnit;
+ final OrderRow? copyFrom;
+ final bool localOrder;
  final Future<OrderRow?> Function(String,String,String,Map)? onMeasure;
  final Future<void> Function(OrderRow)? onSave;
  final Widget Function(OrderRow,bool,int)? measurementCard;
- const OrderEditor({super.key,this.measurementCard,this.onSave,this.defaultUnit='in',this.onMeasure,required this.customer,required this.currency,required this.measurements,required this.employees});
+ const OrderEditor({super.key,this.copyFrom,this.localOrder=false,this.measurementCard,this.onSave,this.defaultUnit='in',this.onMeasure,required this.customer,required this.currency,required this.measurements,required this.employees});
  @override State<OrderEditor> createState()=>_OrderEditorState();
 }
 class _OrderEditorState extends State<OrderEditor>{
  final form=GlobalKey<FormState>();
  final garment=TextEditingController(text:'Perahan Tunban');
+ final colour=TextEditingController();
  final quantity=TextEditingController(text:'1');
  final total=TextEditingController();
  final advance=TextEditingController(text:'0');
@@ -55,11 +58,11 @@ class _OrderEditorState extends State<OrderEditor>{
  String? measurement,employee;
  late final versions=widget.measurements.where(usableFitting).toList();
  bool measuring=false;
- Future<void> takeMeasurements()async{
+ Future<void> takeMeasurements({bool adjust=false})async{
    if(measuring||widget.onMeasure==null)return;
    setState(()=>measuring=true);
    try{
-     final fresh=widget.measurementCard!=null && versions.isNotEmpty;
+     final fresh=!adjust && widget.measurementCard!=null && versions.isNotEmpty;
      final current=chosen;
      final result=await widget.onMeasure!(garment.text,fresh?widget.defaultUnit:current?['unit']?.toString()??widget.defaultUnit,
        fresh?'':StyleNote(notes.text,preferences).encode(),fresh?{}:(current?['values'] as Map?)??{});
@@ -80,11 +83,29 @@ class _OrderEditorState extends State<OrderEditor>{
  OrderRow? get chosen=>versions.where((r)=>r['id']==measurement).firstOrNull;
  @override void didChangeDependencies(){
  super.didChangeDependencies();
- if(!initialised){initialised=true;if(versions.isNotEmpty){selectMeasurement(orderValue(versions.first,'id'));if(widget.measurementCard==null)step=1;}original=draft;}
+ if(!initialised){initialised=true;if(versions.isNotEmpty){selectMeasurement(orderValue(versions.first,'id'));if(widget.measurementCard==null)step=1;}final source=widget.copyFrom;
+ if(source!=null){
+   final snapshot=source['snapshot'];
+   final id=snapshot is Map?snapshot['id']:null;
+   if(versions.any((v)=>v['id']==id)){
+     selectMeasurement(id.toString());
+     final design=StyleNote.decode(orderValue(source,'notes'));
+     notes.text=design.notes;
+     preferences..clear()..addAll(design.preferences)..remove('card_pattern');
+   }else{selectMeasurement(null);}
+   if(['Customer','Shop'].contains(source['fabric']))fabric=source['fabric'];
+   quantity.text=orderValue(source,'quantity');
+   total.text=orderValue(source,'price');
+   final date=DateTime.tryParse(orderValue(source,'due_date'));
+   if(date!=null && date.isAfter(DateUtils.dateOnly(DateTime.now())))due=date;
+   editingDesign=true;
+   step=0;
+ }
+ original=draft;}
  }
  late final Map<String,Object?> original;
  Map<String,Object?> get draft=>{
-   'measurement':measurement,'employee':employee,'due':due,'fabric':fabric,
+   'colour':colour.text,'measurement':measurement,'employee':employee,'due':due,'fabric':fabric,
    'notes':notes.text,'garment':garment.text,'quantity':quantity.text,
    'total':total.text,'advance':advance.text,
    for(final e in preferences.entries) 'style-${e.key}':e.value,
@@ -106,7 +127,7 @@ class _OrderEditorState extends State<OrderEditor>{
  notes.text=saved.notes;
  preferences..clear()..addAll(saved.preferences)..remove('card_pattern');
  }
- @override void dispose(){for(final c in [garment,quantity,total,advance,notes]){c.dispose();}super.dispose();}
+ @override void dispose(){for(final c in [garment,quantity,total,advance,notes,colour]){c.dispose();}super.dispose();}
  String? get problem=>orderValidation(quantity.text,total.text,advance.text);
  double get balance=>((parseOrderAmount(total.text)??0)-(parseOrderAmount(advance.text)??0)).toDouble();
  Future<void> chooseDate()async{
@@ -155,7 +176,7 @@ class _OrderEditorState extends State<OrderEditor>{
  if(step<2){FocusScope.of(context).unfocus();setState(()=>step++);return;}
  if(problem!=null||garment.text.trim().isEmpty){message(problem??'Required');return;}
  setState(()=>closing=true);
- final payload=<String,dynamic>{'g':garment.text.trim(),'q':parseOrderQuantity(quantity.text)!,'d':orderDate(due),'p':parseOrderAmount(total.text)!,'a':parseOrderAmount(advance.text)!,'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee};
+ final payload=<String,dynamic>{if(widget.localOrder && colour.text.trim().isNotEmpty)'colour':colour.text.trim(),'g':garment.text.trim(),'q':parseOrderQuantity(quantity.text)!,'d':orderDate(due),'p':parseOrderAmount(total.text)!,'a':parseOrderAmount(advance.text)!,'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee};
  try{
    await widget.onSave?.call(payload);
    if(mounted)Navigator.pop(context,payload);
@@ -170,7 +191,7 @@ class _OrderEditorState extends State<OrderEditor>{
  final lang=LanguageScope.of(context);
  final record=chosen;
  final selectedEmployee=widget.employees.where((e)=>e['id']==employee).firstOrNull;
- return PopScope(canPop:false,onPopInvokedWithResult:(popped,_){if(!popped)back();},child:AbsorbPointer(absorbing:closing||measuring,child:Scaffold(appBar:AppBar(title:const Tr('Create order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:EdgeInsets.symmetric(vertical:16,horizontal:MediaQuery.sizeOf(context).width>872?(MediaQuery.sizeOf(context).width-840)/2:16),children:[
+ return PopScope(canPop:false,onPopInvokedWithResult:(popped,_){if(!popped)back();},child:AbsorbPointer(absorbing:closing||measuring,child:Scaffold(appBar:AppBar(title:Tr(widget.copyFrom==null?'Create order':'Duplicate order')),body:Form(key:form,child:ListView(key:ValueKey(step),padding:EdgeInsets.symmetric(vertical:16,horizontal:MediaQuery.sizeOf(context).width>872?(MediaQuery.sizeOf(context).width-840)/2:16),children:[
  Text(widget.customer,style:Theme.of(context).textTheme.headlineSmall),
  const SizedBox(height:12),
  Row(children:[for(int i=0;i<3;i++)Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:3),child:TweenAnimationBuilder<double>(
@@ -186,6 +207,10 @@ class _OrderEditorState extends State<OrderEditor>{
  ]),
  const SizedBox(height:16),
  if(step==0)...[
+ if(widget.copyFrom!=null)Card(child:ListTile(leading:const Icon(Icons.copy_all_outlined),title:Text('${tr(context,"Duplicate order")} #${widget.copyFrom!["number"]}'),subtitle:const Tr('Check the price and date. Payment and worker are cleared.'))),
+ if(widget.localOrder)field(colour,'Fabric colour'),
+ if(widget.copyFrom!=null && record!=null && widget.onMeasure!=null)
+ Padding(padding:const EdgeInsets.only(bottom:10),child:FilledButton.tonalIcon(onPressed:measuring?null:()=>takeMeasurements(adjust:true),icon:const Icon(Icons.tune),label:const Tr('Adjust copied measurements'))),
  if(record==null)Padding(padding:const EdgeInsets.only(bottom:12),child:Tr('Save measurements before continuing.',style:Theme.of(context).textTheme.titleMedium)),
  if(widget.onMeasure!=null)Padding(padding:const EdgeInsets.only(bottom:12),child:OutlinedButton.icon(
    onPressed:measuring?null:takeMeasurements,icon:const Icon(Icons.straighten),label:const Tr('New measurements'))),
@@ -227,7 +252,7 @@ class _OrderEditorState extends State<OrderEditor>{
  section(Icons.person_outline,'Customer',[
  pair('Customer',widget.customer),pair('Garment',tr(context,garment.text)),pair('Quantity',parseOrderQuantity(quantity.text).toString()),
  pair('Due',orderDate(due)),if(selectedEmployee!=null)pair('Employee',orderValue(selectedEmployee,'name')),
- pair('Fabric provider',tr(context,fabric)),
+ pair('Fabric provider',tr(context,fabric)),if(colour.text.trim().isNotEmpty)pair('Fabric colour',colour.text.trim()),
  ]),
  section(Icons.straighten,'Measurements',[
  pair('Measurements',record==null?tr(context,'No measurements'):tr(context,'Measurements attached')),

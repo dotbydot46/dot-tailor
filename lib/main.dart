@@ -761,13 +761,13 @@ class _WorkspaceState extends State<Workspace>{
  if(c==null||!mounted)return;
  await startCustomerOrder(c);
  }
- Future<void> startCustomerOrder(RowData c) async {
+ Future<void> startCustomerOrder(RowData c,{RowData? copyFrom}) async {
  if(!owner||c['archived']==true)return;
  try{
  final m=await measurements(c);if(!mounted)return;
  final requestId=const Uuid().v4();
  final route=MaterialPageRoute<RowData>(builder:(_)=>OrderEditor(
-   customer:val(c,'name'),currency:val(settings,'currency'),measurements:m,
+   customer:val(c,'name'),currency:val(settings,'currency'),measurements:m,copyFrom:copyFrom,localOrder:local!=null&&!hybrid,
    measurementCard:desk?(record,latest,version)=>MeasurementRecordCard(
      record:record,latest:latest,version:version,expandOnOpen:true):null,
    onMeasure:(g,u,n,v)=>openFitting(c,g,u,n,v),defaultUnit:val(settings,'unit'),
@@ -786,11 +786,13 @@ class _WorkspaceState extends State<Workspace>{
      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Order saved. Refresh Orders to print.')));
      return;
    }
-   await Navigator.of(context).push<void>(MaterialPageRoute(builder:(_)=>ProductionCard(
+   final followUp=await Navigator.of(context).push<String>(MaterialPageRoute(builder:(_)=>ProductionCard(
+     canDuplicate:local!=null&&!hybrid,
      order:saved,job:jobFor(saved),customer:customerName(saved),employee:employeeName(saved),
      total:fmt(saved['price']),balance:fmt(remaining(saved)),
      actions:const {'both':'Print both','sheet':'Print production card','receipt':'Print receipt'},
      printSaved:(choice)=>deskAction(saved,choice))));
+   if(followUp=='duplicate'&&mounted)await startCustomerOrder(c,copyFrom:saved);
  }
  }catch(e){if(mounted)showError(context,e);}
  }
@@ -799,9 +801,15 @@ class _WorkspaceState extends State<Workspace>{
  if(desk){
    desktopControls(o,jobFor(o),controls,owner);
  }
- final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(order:o,job:desk?jobFor(o):null,actions:controls,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
+ final customer=find(customers,o['customer_id']);
+ final duplicate=desk&&owner&&local!=null&&!hybrid&&customer!=null&&customer['archived']!=true&&o['snapshot']!=null;
+ final route=MaterialPageRoute<String>(builder:(_)=>ProductionCard(canDuplicate:duplicate,order:o,job:desk?jobFor(o):null,actions:controls,customer:worker?null:customerName(o),employee:worker?null:employeeName(o),total:owner?fmt(o['price']):null,balance:owner?fmt(remaining(o)):null,contactRecorded:!worker&&o['contacted_at']!=null));
  final choice=await Navigator.of(context).push(route);await route.completed;
  if(choice==null||!mounted)return;
+ if(choice=='duplicate'&&duplicate){
+   await startCustomerOrder(customer,copyFrom:o);
+   return;
+ }
  if(desk && owner && ['editOrder','history','cancelOrder'].contains(choice)){
    await manageOrder(o,choice);
    return;

@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Duplicate order':['ورته نوی فرمایش','کاپی سفارش'],
+ 'Fabric colour':['د ټوکر رنګ','رنگ تکه'],
+ 'Adjust copied measurements':['کاپي شوې اندازې بدلې کړئ','تغییر اندازه‌های کاپی‌شده'],
+ 'Check the price and date. Payment and worker are cleared.':['بیه او نېټه وګورئ. پیسې او خیاط نه دي کاپي شوي.','قیمت و تاریخ را بررسی کنید. پرداخت و خیاط کاپی نشده‌اند.'],
  'In 3 days':['۳ ورځې وروسته','۳ روز بعد'],
  'Custom date':['بله نېټه','تاریخ دلخواه'],
  'Close shop':['دوکان بند کړئ','بستن دکان'],

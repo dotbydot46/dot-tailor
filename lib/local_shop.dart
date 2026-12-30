@@ -328,6 +328,7 @@ class LocalShop {
           'due_date': p['d'],
           'price': p['p'],
           'fabric': p['f'],
+          if (!hybrid && p['colour'] != null) 'colour': p['colour'],
           'notes': p['n'],
           'employee_id': p['e'],
           'snapshot': m,

@@ -154,6 +154,8 @@ Future<String> orderPrintHtml(
     if (date.isNotEmpty) b.write(_pair(t('Order date'), date));
     b.write(_pair(
         t('Garment'), '${t(val(order, "garment"))} × ${order["quantity"]}'));
+    if (val(order, 'colour').isNotEmpty)
+      b.write(_pair(t('Fabric colour'), val(order, 'colour')));
     if (receipt) {
       final total = money(order['price']);
       b.write(_pair(t('Customer'), customer));
@@ -262,8 +264,12 @@ String workListHtml(String lang, String shop, String date, List<RowData> orders,
       translate(lang, val(o, 'garment')),
       o['quantity'],
       translate(lang, deskStage(o, j)),
-      o['employee_id'] == null ? translate(lang, 'Unassigned') : employeeName(o),
-      o['employee_id'] == null || j == null || j['employee_id'] == null ? '—' : j['due_date'],
+      o['employee_id'] == null
+          ? translate(lang, 'Unassigned')
+          : employeeName(o),
+      o['employee_id'] == null || j == null || j['employee_id'] == null
+          ? '—'
+          : j['due_date'],
       o['due_date']
     ]) {
       b.write('<td><bdi>${_safe(v)}</bdi></td>');
