@@ -9,6 +9,7 @@ import 'login_visual.dart';
 import 'local_shop.dart';
 import 'shop_lock.dart';
 import 'pilot.dart';
+import 'pilot_updates.dart';
 import 'pieces.dart';
 import 'shop_backup.dart';
 import 'measurement_studio.dart';
@@ -558,7 +559,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Appearance'),
    ValueListenableBuilder<ThemeMode>(valueListenable:appTheme,builder:(context,mode,_)=>Card(child:Column(children:[for(final item in const [(ThemeMode.system,'System default',Icons.brightness_auto),(ThemeMode.light,'Light',Icons.light_mode_outlined),(ThemeMode.dark,'Dark',Icons.dark_mode_outlined)])ListTile(key:ValueKey('theme:${item.$1.name}'),leading:Icon(item.$3),title:Tr(item.$2),trailing:Icon(mode==item.$1?Icons.check_circle:Icons.radio_button_unchecked,color:mode==item.$1?Theme.of(context).colorScheme.primary:null),onTap:()=>setAppTheme(item.$1))]))),
    const Padding(padding:EdgeInsets.all(8),child:Tr('Settings saved on this device')),
-   if(widget.backup!=null)Card(child:ListTile(leading:const Icon(Icons.shield_outlined),title:const Tr('Backup & recovery'),subtitle:const Tr('Encrypted local backups'),trailing:const Icon(Icons.arrow_forward_ios,size:16),onTap:saving?null:()async{
+   if(widget.backup!=null)Card(child:ListTile(leading:const Icon(Icons.shield_outlined),title:const Tr(fixedPilot?'Updates & Backup':'Backup & recovery'),subtitle:const Tr(fixedPilot?'Check for updates':'Encrypted local backups'),trailing:const Icon(Icons.arrow_forward_ios,size:16),onTap:saving?null:()async{
      final restored=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>BackupPage(widget.backup!)));
      if(restored==true&&context.mounted)Navigator.pop(context,'switch');
    })),
@@ -573,7 +574,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    if(!offlineEdition)heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr(offlineEdition?'Close shop':'Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} ${offlineEdition?'0.8.12':'0.8.7-pilot'}'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} ${offlineEdition?'0.8.13':'0.8.7-pilot'}'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
   ]));
  }
 }

@@ -59,6 +59,19 @@ class LocalShop {
       rethrow;
     }
   }
+  int get schemaVersion => int.parse(_sql('PRAGMA user_version').single);
+  // P01 v0.8.12 used unversioned records. No row or identifier changes.
+  void migratePilot() {
+    if (pilot == null || hybrid) throw StateError('Expected a local pilot');
+    _transaction(() {
+      if (schemaVersion > 1) throw StateError('Newer shop format');
+      if (schemaVersion == 0) {
+        if (shop != null) validate(snapshot());
+        _sql('PRAGMA user_version=1');
+      }
+    });
+  }
+
   void close() {
     if (_db != nullptr) {
       _close(_db);

@@ -28,7 +28,7 @@ if (Get-Command magick -ErrorAction SilentlyContinue) {
 if ($PrepareOnly) {return}
 if ($Offline) {
   Invoke-FlutterStep pub get
-  Invoke-FlutterStep build windows --release --build-name=0.8.12 --build-number=42 --dart-define=DOT_LOCAL_ONLY=true --dart-define=DOT_FIXED_PILOT=true
+  Invoke-FlutterStep build windows --release --build-name=0.8.13 --build-number=43 --dart-define=DOT_LOCAL_ONLY=true --dart-define=DOT_FIXED_PILOT=true
 } else {
 # The pilot uses the same public client settings as Android. No privileged keys.
 if (!$env:SUPABASE_URL -or !$env:SUPABASE_KEY) {
@@ -50,5 +50,9 @@ Copy-Item "$($crt.FullName)\*.dll" -Destination build/windows/x64/runner/Release
 $compiler=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
 if (!(Test-Path $compiler)) { $compiler=(Get-Command ISCC.exe).Source }
 $spec = if ($Offline) {'installer/dot-tailor-offline.iss'} else {'installer/dot-tailor.iss'}
+if ($Offline) {
+  & dart compile exe scripts/preflight.dart -o build/preflight.exe
+  if ($LASTEXITCODE -ne 0) {throw 'Cannot build upgrade guard'}
+}
 & $compiler $spec
 if ($LASTEXITCODE -ne 0) {throw 'Installer packaging failed'}

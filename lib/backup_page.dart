@@ -32,6 +32,44 @@ class _BackupPageState extends State<BackupPage> {
     }
   }
 
+  PilotBuild? available;
+  String updateStatus = '';
+  Future<void> update() async {
+    final build = available;
+    try {
+      if (build == null) {
+        available = await checkPilot().timeout(const Duration(seconds: 20));
+        updateStatus = available == null ? 'No newer build found' : 'Update available';
+      } else {
+        await vault.beforeUpdate();
+        if (!mounted) return;
+        final explorer = '${Platform.environment['SystemRoot']}\\explorer.exe';
+        await Process.start(explorer, [build.url.toString()], mode: ProcessStartMode.detached);
+        updateStatus = 'Backup verified. Close Dot Tailor before installing.';
+      }
+    } catch (_) {
+      updateStatus = build == null ? 'Cannot check for updates. Try again online.' : 'Update stopped. Check backup and browser.';
+    }
+  }
+
+  Widget updateCard() => Card(child: Padding(
+    padding: const EdgeInsets.all(20),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Icon(Icons.system_update_alt), const SizedBox(width: 12),
+        Expanded(child: Text('Dot Tailor P01  ·  v$installedPilot',
+          style: Theme.of(context).textTheme.titleMedium)),
+      ]),
+      const SizedBox(height: 10),
+      const Tr('Install over the current version using the same Windows account.'),
+      if (updateStatus.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8),
+        child: Text([tr(context, updateStatus), if (available != null) 'v${available!.version}'].join('  '))),
+      const SizedBox(height: 12),
+      FilledButton.icon(onPressed: working ? null : () => run(update),
+        icon: Icon(available == null ? Icons.refresh : Icons.open_in_new),
+        label: Tr(available == null ? 'Check for updates' : 'Back up and open download')),
+    ])));
+
   Future<void> preview(File file, [String? key]) async {
     final envelope = await vault.verify(file, key);
     final linked = vault.db.list('monitor').firstOrNull?['owner'] != null;
@@ -281,13 +319,14 @@ class _BackupPageState extends State<BackupPage> {
     return PopScope(
         canPop: !working,
         child: Scaffold(
-            appBar: AppBar(title: const Tr('Backup & recovery')),
+            appBar: AppBar(title: const Tr(fixedPilot ? 'Updates & Backup' : 'Backup & recovery')),
             body: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 820),
                     child:
                         ListView(padding: const EdgeInsets.all(20), children: [
+                      if (fixedPilot && configured) updateCard(),
                       if (configured)
                         Card(
                             color: colors.primaryContainer,

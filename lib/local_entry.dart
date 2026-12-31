@@ -182,6 +182,7 @@ class LocalEntry extends StatelessWidget {
       final pilot = lock.identity;
       if (fixedPilot && pilot == null) return;
       final db = store = LocalShop('${dir.path}/shop.sqlite', pilot: pilot);
+      if (pilot != null) db.migratePilot();
       if (pilot != null && db.shop == null) {
         db.configure(pilot.shop, pilot.operatorName, 'AFN', 'in');
       }

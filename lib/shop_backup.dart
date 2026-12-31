@@ -224,6 +224,21 @@ class ShopBackup {
     return File(path);
   }
 
+  Future<File> beforeUpdate() async {
+    if (busy) throw StateError('Backup in progress');
+    busy = true;
+    try {
+      final file = await _save('upgrade');
+      final restored = await _workerTrial(file.path, _key);
+      if (jsonEncode(restored['data']) != jsonEncode(db.snapshot())) {
+        throw StateError('Update backup mismatch');
+      }
+      return file;
+    } finally {
+      busy = false;
+    }
+  }
+
   Future<File> save({bool automatic = false}) async {
     if (busy) throw StateError('Backup in progress');
     busy = true;

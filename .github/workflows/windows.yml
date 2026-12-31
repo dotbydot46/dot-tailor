@@ -3,9 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/windows-pilot-p01]
-    paths: ['lib/**', 'test/**', 'scripts/windows.ps1', 'installer/**', '.github/workflows/windows.yml', 'pubspec.*']
+    paths: ['lib/**', 'test/**', 'scripts/**', 'installer/**', '.github/workflows/windows.yml', 'pubspec.*']
 permissions:
   contents: read
+  actions: read
 jobs:
   windows:
     runs-on: windows-latest
@@ -20,13 +21,39 @@ jobs:
         shell: pwsh
         run: ./scripts/windows.ps1 -Offline
       - name: Check offline entry, local recovery and garment cards
-        run: flutter test --no-pub --dart-define=DOT_LOCAL_ONLY=true --dart-define=DOT_FIXED_PILOT=true test/pilot_test.dart
-      - name: Test installed Windows application
+        run: flutter test --no-pub --dart-define=DOT_LOCAL_ONLY=true --dart-define=DOT_FIXED_PILOT=true test/pilot_test.dart test/update_test.dart
+      - uses: actions/checkout@v4
+        with:
+          ref: b9a89a0cf98d775a582af36a591cacbcb2a2ff00
+          path: baseline
+          persist-credentials: false
+      - name: Install original 0.8.12 and populate a fictional shop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'baseline.zip'
+          Invoke-WebRequest 'https://api.github.com/repos/dotbydot46/dot-tailor/actions/artifacts/18320447943/zip' -Headers @{Authorization="Bearer $env:GH_TOKEN"} -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '76f8176b04dc156bbcd62a954221684f03cb742e26df3a919f5fa2b4cb5b3a1e') {throw 'Wrong baseline'}
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/old"
+          $old = Start-Process -FilePath "$env:RUNNER_TEMP/old/Dot-Tailor-P01-Setup-0.8.12.exe" -WindowStyle Hidden -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($old.ExitCode -ne 0) {throw 'Old installer failed'}
+          Copy-Item scripts/upgrade_fixture.dart baseline/scripts/
+          dart --packages=.dart_tool/package_config.json baseline/scripts/upgrade_fixture.dart seed
+          if ($LASTEXITCODE -ne 0) {throw 'Cannot seed shop'}
+          $profileDir = "$env:LOCALAPPDATA/Dot Academy/Dot Tailor P01"
+          Get-FileHash "$profileDir/shop.sqlite","$profileDir/backup.key","$profileDir/pilot.account" | Export-Clixml "$env:RUNNER_TEMP/before.xml"
+      - name: Upgrade installed P01 and verify records and login
         shell: pwsh
         run: |
           $installer = (Get-ChildItem build/installer/*.exe | Select-Object -First 1).FullName
           $install = Start-Process -FilePath $installer -WindowStyle Hidden -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($install.ExitCode -ne 0) {throw "Installer failed $($install.ExitCode)"}
+          foreach ($item in (Import-Clixml "$env:RUNNER_TEMP/before.xml")) {
+            if ((Get-FileHash $item.Path).Hash -ne $item.Hash) {throw 'Original file changed'}
+          }
+          dart scripts/upgrade_fixture.dart verify
+          if ($LASTEXITCODE -ne 0) {throw 'Upgrade mismatch'}
           $exe = Join-Path $env:LOCALAPPDATA 'Programs/Dot Tailor P01/dot_tailor.exe'
           $app = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru
           try {
@@ -39,6 +66,6 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Dot-Tailor-P01-Windows-0.8.12
+          name: Dot-Tailor-P01-Windows-0.8.13
           path: build/installer/*.exe
           if-no-files-found: error
