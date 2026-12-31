@@ -11,7 +11,14 @@ void main() {
       expect(row.value, hasLength(2));
       for (final label in row.value) {
         expect(label.trim(), isNotEmpty, reason: row.key);
-        expect(label, isNot(matches(RegExp('[a-zA-Z]'))), reason: row.key);
+        // Product names stay in English in both right-to-left locales.
+        final translated = label.replaceAll('Dot Tailor', '').replaceAll('Dot Academy', '');
+        expect(translated, isNot(matches(RegExp('[a-zA-Z]'))), reason: row.key);
+        for (final brand in ['Dot Tailor', 'Dot Academy']) {
+          if (row.key.contains(brand) && row.key != 'Welcome to Dot Tailor') {
+            expect(label, contains(brand), reason: row.key);
+          }
+        }
       }
       expect(row.value.last, isNot(matches(RegExp('[ټډړږښڅځڼېۍ]'))),
           reason: row.key);
