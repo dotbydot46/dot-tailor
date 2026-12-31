@@ -22,6 +22,29 @@ void main() {
       expect(t.takeException(), isNull);
     }
   });
+  testWidgets('Protected shop requires a password for both open and restore',
+      (t) async {
+    final dir = Directory.systemTemp.createTempSync('shop-lock-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/shop.lock').writeAsStringSync('invalid');
+    await t.pumpWidget(MaterialApp(home: OfflineWelcome(directory: dir)));
+    await t.pumpAndSettle();
+    expect(find.text('Password required'), findsOneWidget);
+    for (final action in ['Unlock shop', 'Restore backup']) {
+      await t.ensureVisible(find.text(action));
+      await t.pumpAndSettle();
+      await t.tap(find.text(action));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(find.byType(TextField)).obscureText, isTrue);
+      await t.tap(find.byTooltip('Show password'));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(find.byType(TextField)).obscureText, isFalse);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(find.byType(Workspace), findsNothing);
+      expect(File('${dir.path}/shop.sqlite').existsSync(), isFalse);
+    }
+  });
   testWidgets('Create and reopen a local shop with no login or monitor',
       (t) async {
     final dir = Directory.systemTemp.createTempSync('tailor-offline-test');

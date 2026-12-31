@@ -2,7 +2,7 @@ name: Windows offline pilot
 on:
   workflow_dispatch:
   push:
-    branches: [feature/offline-pilot-088, feature/offline-pilot-0810]
+    branches: [feature/offline-pilot-088, feature/offline-pilot-0810, feature/offline-pilot-0811]
     paths: ['lib/**', 'test/**', 'scripts/windows.ps1', 'installer/**', '.github/workflows/windows.yml', 'pubspec.*']
 permissions:
   contents: read
@@ -39,6 +39,6 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Dot-Tailor-Offline-Windows-0.8.10
+          name: Dot-Tailor-Offline-Windows-0.8.11
           path: build/installer/*.exe
           if-no-files-found: error

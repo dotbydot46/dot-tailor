@@ -108,13 +108,21 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('desktop-nav-Team')));
     await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).first, 'Unavailable');
+    await t.pumpAndSettle();
+    expect(find.text('No matching workers'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, 'worker a');
+    await t.pumpAndSettle();
     await t.tap(find.text('Worker A').first);
     await t.pumpAndSettle();
     expect(find.text('Ongoing (1)'), findsOneWidget);
     expect(find.textContaining('#1  ·  Test customer'), findsOneWidget);
+    expect(find.textContaining('Green  ·  Blue'), findsOneWidget);
+    expect(find.text('Assigned'), findsOneWidget);
     await t.tap(find.text('Completed jobs (1)'));
     await t.pumpAndSettle();
     expect(find.textContaining('#2  ·  Test customer'), findsOneWidget);
+    expect(find.text('Delivered'), findsOneWidget);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox.shrink());
     await t.pumpAndSettle();
@@ -205,6 +213,57 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Card 2/2'), findsOneWidget);
     expect(find.text('Indigo'), findsNothing);
+  });
+  testWidgets(
+      'Type a quantity, edit separate colours, reset and page through cards',
+      (t) async {
+    await t.binding.setSurfaceSize(const Size(1050, 940));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(const MaterialApp(
+        home: OrderEditor(
+            customer: 'Sample',
+            currency: 'AFN',
+            localOrder: true,
+            employees: [],
+            measurements: [
+          {
+            'id': '1',
+            'garment': 'Shirt',
+            'unit': 'in',
+            'values': {'qad': 39}
+          }
+        ])));
+    final quantity = find.widgetWithText(TextFormField, 'Quantity');
+    await t.enterText(quantity, '۳');
+    await t.pumpAndSettle();
+    Future<void> tap(String text) async {
+      await t.tap(find.text(text).last);
+      await t.pumpAndSettle();
+    }
+
+    for (final i in [1, 2, 3]) {
+      expect(find.text('Card $i/3'), findsOneWidget);
+    }
+    for (final i in [1, 2]) {
+      await tap('Card $i/3');
+      await t.enterText(find.widgetWithText(TextFormField, 'Fabric colour'),
+          i == 1 ? 'Green' : 'Red');
+      await tap('Save');
+    }
+    expect(find.text('Green'), findsNWidgets(2));
+    expect(find.text('Red'), findsOneWidget);
+    await tap('Card 2/3');
+    await tap('Use card 1 details');
+    expect(find.text('Green'), findsNWidgets(3));
+    await t.enterText(quantity, '8');
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Next cards'));
+    await t.pumpAndSettle();
+    expect(find.text('Card 8/8'), findsOneWidget);
+    await t.enterText(quantity, '2');
+    await t.pumpAndSettle();
+    expect(find.text('Card 2/2'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
   test('local lock persists and rejects wrong passwords', () async {
     final dir = Directory.systemTemp.createTempSync();

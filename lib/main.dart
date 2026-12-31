@@ -61,7 +61,10 @@ const dotPale = Color(0xffeaf5f2);
 
 ThemeData dotTheme(Brightness brightness,{bool rtl=false}) {
   final dark = brightness == Brightness.dark;
-  final colors = ColorScheme.fromSeed(seedColor: dotTeal, brightness: brightness);
+  final colors = ColorScheme.fromSeed(seedColor: dotTeal, brightness: brightness).copyWith(
+    primary: dark ? const Color(0xff78ddca) : const Color(0xff006c61),
+    surface: dark ? const Color(0xff17232e) : Colors.white,
+    outlineVariant: dark ? const Color(0xff425563) : const Color(0xffccd9dd));
   final base = ThemeData(useMaterial3: true, colorScheme: colors);
   final type = base.textTheme; // Do not scale nullable framework font sizes with TextTheme.apply.
   final outline = OutlineInputBorder(borderRadius: BorderRadius.circular(14),
@@ -78,6 +81,10 @@ ThemeData dotTheme(Brightness brightness,{bool rtl=false}) {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: outline, enabledBorder: outline,
       focusedBorder: outline.copyWith(borderSide: BorderSide(color: colors.primary, width: 2))),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
+      minimumSize: const Size(44, 44), side: BorderSide(color: colors.outlineVariant),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)))),
+    snackBarTheme: SnackBarThemeData(behavior:SnackBarBehavior.floating,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12))),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
       minimumSize: const Size(48, 48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)))),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
@@ -564,14 +571,23 @@ class _TailorSettingsState extends State<TailorSettings>{
    if(!offlineEdition)heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr(offlineEdition?'Close shop':'Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} ${offlineEdition?'0.8.10':'0.8.7-pilot'}'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} ${offlineEdition?'0.8.11':'0.8.7-pilot'}'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
   ]));
  }
 }
 
 class Workspace extends StatefulWidget{final SupabaseClient? client;final RowData member;final VoidCallback onSwitch;final LocalShop? local;final VoidCallback? onEnableOffline;const Workspace({super.key,this.onEnableOffline,this.local,this.client,required this.member,required this.onSwitch});@override State<Workspace> createState()=>_WorkspaceState();}
 class _WorkspaceState extends State<Workspace>{
+
  LocalShop? get local=>widget.local;
+ ShopLock? get sessionLock=>offlineEdition && local!=null && !hybrid ? ShopLock(File(local!.path).parent) : null;
+ Future<void> lockShop()async{
+   final lock=sessionLock;
+   if(lock==null||busy)return;
+   if(!lock.enabled && !await lock.prompt(context,setup:true))return;
+   if(mounted && lock.enabled)widget.onSwitch();
+ }
+
  SupabaseClient get api=>widget.client??Supabase.instance.client;
  int tab=0;bool busy=true;String? error;String search='';List<RowData> customers=[],employees=[],orders=[],payments=[];bool get desk=>defaultTargetPlatform==TargetPlatform.windows&&!worker;
  Map<String,RowData> jobs={};
@@ -941,19 +957,7 @@ class _WorkspaceState extends State<Workspace>{
        for(final o in list.reversed)orderTile(o),
      ]);
    }
-   if(tab==3&&desk&&employees.isNotEmpty)return workerGrid();
-   if(tab==3){
-     return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-       heading('Team','Manage your employees and assigned work'),
-       if(employees.isEmpty)emptyState(Icons.badge_outlined,'No employees yet','Add your first employee to assign tailoring jobs.',
-         actionLabel:owner?'Add employee':null,onAction:owner?()=>employeeForm():null),
-       for(final e in employees)Card(child:ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:8),
-         leading:CircleAvatar(backgroundColor:c.secondaryContainer,foregroundColor:c.onSecondaryContainer,child:const Icon(Icons.person_outline)),
-         title:Text(val(e,'name')),subtitle:Text('${tr(context,val(e,'role_name'))} · ${orders.where((o)=>o['employee_id']==e['id']&&active(o)).length} ${tr(context,'active jobs')}\n${tr(context,e['user_id']==null?'Managed by shop':'Connected account')}'),
-         onTap:owner?()=>employeeForm(e):null,
-         trailing:!desk&&owner&&e['user_id']==null?IconButton(tooltip:tr(context,'Invite employee'),onPressed:()=>invite(e),icon:const Icon(Icons.person_add_alt)):Icon(Directionality.of(context)==TextDirection.rtl?Icons.chevron_left:Icons.chevron_right))),
-     ]);
-   }
+   if(tab==3)return workerGrid();
    if(tab==4)return FutureBuilder<List<RowData>>(
      future:reportRows??=loadReports(),
      builder:(_,snapshot){
@@ -975,7 +979,7 @@ class _WorkspaceState extends State<Workspace>{
      for(final o in orders.reversed.take(3))orderTile(o),
    ]);
  }
- @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,backgroundColor:desk?(Theme.of(context).brightness==Brightness.dark?const Color(0xff17232e):Colors.white):null,foregroundColor:desk?Theme.of(context).colorScheme.onSurface:null,surfaceTintColor:desk?Colors.transparent:null,shape:desk?Border(bottom:BorderSide(color:Theme.of(context).brightness==Brightness.dark?const Color(0xff2c3c49):const Color(0xffe0e6eb))):null,titleSpacing:desk?22:null,title:Row(children:[if(desk) const DotBrandLogo(product:'Tailor',width:137,height:37) else const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text(desk && MediaQuery.sizeOf(context).width>=960 ? tr(context,['Work desk','Orders','Customers','Team','Reports'][tab]) : '${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:desk?Theme.of(context).colorScheme.onSurface:Colors.white)))]),actions:[if(backup?.failed==true)IconButton(tooltip:tr(context,'Backup failed'),icon:Icon(Icons.warning_amber,color:Theme.of(context).colorScheme.error),onPressed:openSettings),if(hybrid||widget.onEnableOffline!=null)connectionControl() else if(local!=null && !offlineEdition)_MonitorChip(local!) else if(offlineEdition)Tooltip(message:tr(context,'This PC only'),child:const Icon(Icons.computer_outlined)),IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='monitor'){await Navigator.push(context,MaterialPageRoute(builder:(_)=>const DesktopOrders()));return;}if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>[if(!desk&&local==null)const PopupMenuItem(value:'monitor',child:Tr('Desktop orders')),const PopupMenuItem(value:'switch',child:Tr(offlineEdition?'Close shop':'Switch shop')),if(local==null||hybrid)...const [PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))]])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):desk?desktopBody():RefreshIndicator(onRefresh:refresh,child:tab==2&&!worker
+ @override Widget build(BuildContext context)=>Scaffold(appBar:PreferredSize(preferredSize:const Size.fromHeight(kToolbarHeight),child:Directionality(textDirection:TextDirection.ltr,child:AppBar(automaticallyImplyLeading:false,backgroundColor:desk?(Theme.of(context).brightness==Brightness.dark?const Color(0xff17232e):Colors.white):null,foregroundColor:desk?Theme.of(context).colorScheme.onSurface:null,surfaceTintColor:desk?Colors.transparent:null,shape:desk?Border(bottom:BorderSide(color:Theme.of(context).brightness==Brightness.dark?const Color(0xff2c3c49):const Color(0xffe0e6eb))):null,titleSpacing:desk?22:null,title:Row(children:[if(desk) const DotBrandLogo(product:'Tailor',width:137,height:37) else const DotTailorLogo(compact:true),const SizedBox(width:10),Expanded(child:Text(desk && MediaQuery.sizeOf(context).width>=960 ? tr(context,['Work desk','Orders','Customers','Team','Reports'][tab]) : '${settings['name']}',textAlign:TextAlign.center,textDirection:Directionality.of(context),maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:16,fontWeight:FontWeight.w600,color:desk?Theme.of(context).colorScheme.onSurface:Colors.white)))]),actions:[if(backup?.failed==true)IconButton(tooltip:tr(context,'Backup failed'),icon:Icon(Icons.warning_amber,color:Theme.of(context).colorScheme.error),onPressed:openSettings),if(hybrid||widget.onEnableOffline!=null)connectionControl() else if(local!=null && !offlineEdition)_MonitorChip(local!) else if(offlineEdition)...[Tooltip(message:tr(context,'This PC only'),child:const Icon(Icons.computer_outlined)),if(sessionLock!=null)IconButton(tooltip:tr(context,sessionLock!.enabled?'Lock shop':'Set shop password'),onPressed:busy?null:lockShop,icon:Icon(sessionLock!.enabled?Icons.lock_outline:Icons.lock_open_outlined))],IconButton(tooltip:tr(context,'Settings'),onPressed:busy?null:openSettings,icon:const Icon(Icons.settings_outlined)),IconButton(tooltip:tr(context,'Refresh'),onPressed:busy?null:refresh,icon:const Icon(Icons.refresh)),PopupMenuButton<String>(onSelected:(v)async{if(v=='monitor'){await Navigator.push(context,MaterialPageRoute(builder:(_)=>const DesktopOrders()));return;}if(v=='switch'){FocusManager.instance.primaryFocus?.unfocus();widget.onSwitch();}if(v=='logout'){FocusManager.instance.primaryFocus?.unfocus();await api.auth.signOut();}if(v=='feedback'){final d=await editFields(context,'Feedback',[const Field('message','Tell us what could be improved')]);if(d!=null&&mounted)await action(()async{await api.from('feedback').insert({'shop_id':shop,'message':d['message']});});}},itemBuilder:(_)=>[if(!desk&&local==null)const PopupMenuItem(value:'monitor',child:Tr('Desktop orders')),const PopupMenuItem(value:'switch',child:Tr(offlineEdition?'Close shop':'Switch shop')),if(local==null||hybrid)...const [PopupMenuItem(value:'feedback',child:Tr('Feedback')),PopupMenuItem(value:'logout',child:Tr('Sign out'))]])]))),body:busy?const Center(child:CircularProgressIndicator()):error!=null?Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text(localError(LanguageScope.of(context),error!)),TextButton(onPressed:refresh,child:const Tr('Retry'))])):desk?desktopBody():RefreshIndicator(onRefresh:refresh,child:tab==2&&!worker
    ?CustomerDirectory(customers:customers,orders:orders,onOpen:customerDetail,
      onOrder:owner?startCustomerOrder:null)
    :ListView(key:ValueKey(tab),physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(18,18,18,100),children:[Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:760),child:content()))])),floatingActionButton:desk||busy||worker||tab==0||tab==4||(!owner&&tab!=2)?null:FloatingActionButton.extended(onPressed:tab==2?()=>customerForm():tab==3?()=>employeeForm():orderForm,icon:const Icon(Icons.add),label:Tr(tab==2?'New customer':tab==3?'Employee':'Order')),bottomNavigationBar:worker||desk?null:NavigationBar(selectedIndex:tab,onDestinationSelected:goTo,labelBehavior:NavigationDestinationLabelBehavior.alwaysShow,destinations:[NavigationDestination(icon:const Icon(Icons.home_outlined),label:tr(context,'Home')),NavigationDestination(icon:const Icon(Icons.list_alt),label:tr(context,'Orders')),NavigationDestination(icon:const Icon(Icons.people_outline),label:tr(context,'Customers')),NavigationDestination(icon:const Icon(Icons.badge_outlined),label:tr(context,'Team')),NavigationDestination(icon:const Icon(Icons.bar_chart),label:tr(context,'Reports'))]));}

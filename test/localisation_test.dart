@@ -38,7 +38,9 @@ void main(){
     expect(tester.getTopLeft(footer),footerOrigin);
     expect(find.text('test@example.com'),findsOneWidget);
     expect(find.text(translate(lang,'Password')),findsOneWidget);
-    expect(find.text('Learn, Build and Teach'),findsOneWidget);
+    expect(find.text('Learn Build and Teach'),findsOneWidget);
+    expect(find.text('Tailor'),findsOneWidget);
+    expect(find.text('Academy'),findsOneWidget);
     expect(find.byType(DotBrandLogo),findsNWidgets(2));
     for(final element in tester.elementList(find.descendant(of:find.byType(DotBrandLogo),matching:find.byType(Image)))){
       expect(Directionality.of(element),TextDirection.ltr);

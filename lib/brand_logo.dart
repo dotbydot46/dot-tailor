@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'localisation.dart';
+
 
 // Transparent WebP cropped from the approved 3D brand artwork.
 // One shared mark for the whole Dot Academy product family.
@@ -14,10 +14,8 @@ class DotBrandLogo extends StatelessWidget {
   const DotBrandLogo({super.key,required this.product,this.width=244,this.height=62,this.onDark});
   @override Widget build(BuildContext context){
     final dark=onDark??(Theme.of(context).brightness==Brightness.dark);
-    final pashto=product=='Tailor' && LanguageScope.of(context)=='ps';
-    final name=pashto?'ټېلر':product;
     return Semantics(
-      label:pashto?'ډاټ ټېلر':'Dot $product',image:true,
+      label:'Dot $product',image:true,
       child:ExcludeSemantics(child:SizedBox(width:width,height:height,
         child:Directionality(textDirection:TextDirection.ltr,
           child:FittedBox(fit:BoxFit.contain,alignment:Alignment.center,
@@ -26,7 +24,7 @@ class DotBrandLogo extends StatelessWidget {
               const SizedBox(width:9),
               _BrandWord('Dot',colors:dark?const [Color(0xfff1faff),Color(0xffbad4e0)]:const [Color(0xff284b60),Color(0xff102936)]),
               const SizedBox(width:5),
-              _BrandWord(name,colors:dark?const [Color(0xff60ecd5),Color(0xff20bba8)]:const [Color(0xff15988a),Color(0xff075d59)]),
+              _BrandWord(product,colors:dark?const [Color(0xff60ecd5),Color(0xff20bba8)]:const [Color(0xff15988a),Color(0xff075d59)]),
             ])),
         ),
       )),
@@ -60,7 +58,7 @@ class DotAcademyFooter extends StatelessWidget {
  @override Widget build(BuildContext context)=>Column(mainAxisSize:MainAxisSize.min,children:[
    const DotBrandLogo(product:'Academy',width:150,height:34),
    const SizedBox(height:5),
-   SizedBox(height:24,child:Center(child:Text('Learn, Build and Teach',textDirection:TextDirection.ltr,textAlign:TextAlign.center,
+   SizedBox(height:24,child:Center(child:Text('Learn Build and Teach',textDirection:TextDirection.ltr,textAlign:TextAlign.center,
      style:const TextStyle(fontSize:12,height:1.2)))),
  ]);
 }

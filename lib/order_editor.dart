@@ -57,29 +57,43 @@ class _OrderEditorState extends State<OrderEditor>{
  'pieces':pieces,'quantity':parseOrderQuantity(quantity.text)??1,'snapshot':chosen,
  'colour':colour.text.trim(),'notes':StyleNote(notes.text,preferences).encode()};
  Future<void> editPiece(int i)async{
- if(i==0){setState((){step=0;editingDesign=true;});return;}
- final current=pieceAt(cardData,i);
- final snap=current['snapshot'] as Map;
- final originalShade=orderValue(current,'colour');
- var shade=originalShade;
- final action=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
- title:Text('${tr(ctx,'Card')} ${i+1}'),
- content:TextFormField(initialValue:shade,decoration:InputDecoration(labelText:tr(ctx,'Fabric colour')),onChanged:(v)=>shade=v),
- actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Tr('Cancel')),OutlinedButton(onPressed:()=>Navigator.pop(ctx,true),child:const Tr('Measurements and design')),FilledButton(onPressed:()=>Navigator.pop(ctx,false),child:const Tr('Save'))]));
- if(!mounted||action==null)return;
- OrderRow? changes;
- if(action){
- changes=await Navigator.push<OrderRow>(context,MaterialPageRoute(builder:(_)=>MeasurementStudio(customer:'${widget.customer} · ${i+1}',unit:snap['unit']??widget.defaultUnit,garment:garment.text,lockGarment:true,old:Map.of(snap['values'] as Map),notes:current['notes'])));
- if(!mounted||changes==null)return;
- }
- // A colour override alone must still inherit later fitting and design edits.
- final variant=Map<String,dynamic>.of(pieces['$i']??{});
- if(shade.trim()!=originalShade)variant['colour']=shade.trim();
- if(changes!=null){
-   variant['notes']=changes['notes'];
-   variant['snapshot']={...Map<String,dynamic>.from(snap),'values':changes['values']};
- }
- if(variant.isNotEmpty)setState(()=>pieces['$i']=variant);
+   final current=pieceAt(cardData,i);
+   final snap=current['snapshot'] as Map;
+   final originalShade=orderValue(current,'colour');
+   var shade=originalShade;
+   final action=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(
+     scrollable:true,
+     title:Text('${tr(ctx,'Card')} ${i+1}'),
+     content:ConstrainedBox(constraints:const BoxConstraints(maxWidth:410),child:Column(
+       crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
+       TextFormField(initialValue:shade,decoration:InputDecoration(prefixIcon:const Icon(Icons.palette_outlined),labelText:tr(ctx,'Fabric colour')),onChanged:(v)=>shade=v),
+       const SizedBox(height:14),
+       OutlinedButton.icon(icon:const Icon(Icons.straighten),onPressed:()=>Navigator.pop(ctx,'design'),label:const Tr('Measurements and design')),
+       if(i>0&&pieces.containsKey('$i'))TextButton.icon(icon:const Icon(Icons.restore),onPressed:()=>Navigator.pop(ctx,'reset'),label:const Tr('Use card 1 details'))
+     ])),
+     actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Tr('Cancel')),
+       FilledButton(onPressed:()=>Navigator.pop(ctx,'save'),child:const Tr('Save'))]));
+   if(!mounted||action==null)return;
+   if(i==0){
+     setState((){
+       colour.text=shade.trim();
+       if(action=='design'){step=0;editingDesign=true;}
+     });
+     return;
+   }
+   if(action=='reset'){setState(()=>pieces.remove('$i'));return;}
+   OrderRow? changes;
+   if(action=='design'){
+     changes=await Navigator.push<OrderRow>(context,MaterialPageRoute(builder:(_)=>MeasurementStudio(customer:'${widget.customer} · ${i+1}',unit:snap['unit']??widget.defaultUnit,garment:garment.text,lockGarment:true,old:Map.of(snap['values'] as Map),notes:current['notes'])));
+     if(!mounted||changes==null)return;
+   }
+   final variant=Map<String,dynamic>.of(pieces['$i']??{});
+   if(shade.trim()!=originalShade)variant['colour']=shade.trim();
+   if(changes!=null){
+     variant['notes']=changes['notes'];
+     variant['snapshot']={...Map<String,dynamic>.from(snap),'values':changes['values']};
+   }
+   if(variant.isNotEmpty)setState(()=>pieces['$i']=variant);
  }
  final quantity=TextEditingController(text:'1');
  final total=TextEditingController();
@@ -278,7 +292,7 @@ class _OrderEditorState extends State<OrderEditor>{
    IconButton.outlined(tooltip:tr(context,'Increase quantity'),icon:const Icon(Icons.add),onPressed:parseOrderQuantity(quantity.text)==1000?null:()=>adjustQuantity(1)),
  ]),
  if(widget.localOrder&&record!=null&&(parseOrderQuantity(quantity.text)??1)>1)...[
- const Tr('Cards follow the first until edited.'),
+ const Padding(padding:EdgeInsets.only(bottom:8),child:Tr('Cards follow the first until edited.')),
  PieceStrip(order:cardData,onTap:editPiece)],
  Card(color:Theme.of(context).colorScheme.surfaceContainerLow,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
  Row(children:[Icon(Icons.event_available_outlined,color:Theme.of(context).colorScheme.primary),const SizedBox(width:8),const Expanded(child:Tr('Collection date')),Text(orderDate(due),textDirection:TextDirection.ltr,style:Theme.of(context).textTheme.titleMedium)]),

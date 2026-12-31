@@ -13,10 +13,17 @@ extension _WorkerCards on _WorkspaceState {
         (byWorker[o['employee_id']] ??= []).add(o);
       }
     }
+    final query = normalizeOrderNumber(search).toLowerCase();
+    final visible = employees.where((e) => normalizeOrderNumber(
+            "${val(e, 'name')} ${val(e, 'phone')} ${tr(context, val(e, 'role_name'))}")
+        .toLowerCase()
+        .contains(query));
     Widget tile(RowData e) {
       final work = byWorker[e['id']] ?? [];
       final done = work.where(finishedJob).toList(),
-          ongoing = work.where((o) => !finishedJob(o)).toList();
+          ongoing = work.where((o) => !finishedJob(o)).toList()
+            ..sort((a, b) => workerDate(a).compareTo(workerDate(b)));
+      done.sort((a, b) => val(b, 'created_at').compareTo(val(a, 'created_at')));
       Widget stat(String label, int n, Color color) => Expanded(
           child: Container(
               padding: const EdgeInsets.all(12),
@@ -32,6 +39,7 @@ extension _WorkerCards on _WorkspaceState {
                     Tr(label)
                   ])));
       return Card(
+          key: ValueKey('worker-${e["id"]}'),
           margin: EdgeInsets.zero,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -52,6 +60,10 @@ extension _WorkerCards on _WorkspaceState {
                             Text(val(e, 'name'),
                                 style: theme.textTheme.titleMedium),
                             Text(tr(context, val(e, 'role_name'))),
+                            if (!desk)
+                              Tr(e['user_id'] == null
+                                  ? 'Managed by shop'
+                                  : 'Connected account'),
                             if (val(e, 'phone').isNotEmpty)
                               Text(val(e, 'phone'),
                                   textDirection: TextDirection.ltr)
@@ -61,7 +73,12 @@ extension _WorkerCards on _WorkspaceState {
                             onPressed: () => employeeForm(e),
                             tooltip: tr(context, 'Edit employee'),
                             icon: const Icon(Icons.edit_outlined)),
-                      const Icon(Icons.arrow_forward_ios, size: 15)
+                      if (!desk && owner && e['user_id'] == null)
+                        IconButton(
+                            onPressed: () => invite(e),
+                            tooltip: tr(context, 'Invite employee'),
+                            icon: const Icon(Icons.person_add_alt)),
+                      const Icon(Icons.chevron_right, size: 20)
                     ]),
                     const SizedBox(height: 16),
                     Row(children: [
@@ -74,14 +91,32 @@ extension _WorkerCards on _WorkspaceState {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       heading('Team', 'Manage your employees and assigned work'),
-      LayoutBuilder(builder: (_, box) {
-        final columns = ((box.maxWidth + 16) / 330).floor().clamp(1, 3);
-        return Wrap(spacing: 16, runSpacing: 16, children: [
-          for (final e in employees)
-            SizedBox(width: (box.maxWidth + 16) / columns - 16, child: tile(e))
-        ]);
-      })
+      if (employees.isEmpty)
+        emptyState(Icons.badge_outlined, 'No employees yet',
+            'Add your first employee to assign tailoring jobs.',
+            actionLabel: owner ? 'Add employee' : null,
+            onAction: owner ? () => employeeForm() : null)
+      else ...[
+        searchBox('Search workers'),
+        const SizedBox(height: 16),
+        if (visible.isEmpty)
+          emptyState(Icons.person_search_outlined, 'No matching workers',
+              'Try another search or filter.'),
+        LayoutBuilder(builder: (_, box) {
+          final columns = ((box.maxWidth + 16) / 330).floor().clamp(1, 3);
+          return Wrap(spacing: 16, runSpacing: 16, children: [
+            for (final e in visible)
+              SizedBox(
+                  width: (box.maxWidth + 16) / columns - 16, child: tile(e))
+          ]);
+        })
+      ]
     ]);
+  }
+
+  String workerDate(RowData o) {
+    final deadline = jobFor(o)?['due_date']?.toString() ?? '';
+    return deadline.isEmpty ? val(o, 'due_date') : deadline;
   }
 
   Future<void> workerHistory(
@@ -96,19 +131,63 @@ extension _WorkerCards on _WorkspaceState {
                   itemCount: rows.length,
                   itemBuilder: (_, i) {
                     final o = rows[i];
+                    final theme = Theme.of(ctx);
+                    final finished = finishedJob(o);
+                    final deadline = workerDate(o);
+                    final late = !finished &&
+                        deadline.isNotEmpty &&
+                        deadline.compareTo(dateNow()) < 0;
+                    final shades = <String>{
+                      for (var n = 0; n < pieceCount(o); n++)
+                        val(pieceAt(o, n), 'colour')
+                    }..remove('');
                     return Card(
-                        child: ListTile(
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
                             onTap: () => Navigator.pop(ctx, o),
-                            title:
-                                Text('#${o['number']}  ·  ${customerName(o)}'),
-                            subtitle: Text(
-                                '${tr(ctx, val(o, 'garment'))} × ${o['quantity']}\n${tr(ctx, 'Collection date')} · ${val(o, 'due_date')}'),
-                            isThreeLine: true,
-                            trailing: Icon(
-                                finishedJob(o)
-                                    ? Icons.check_circle_outline
-                                    : Icons.schedule,
-                                color: Theme.of(ctx).colorScheme.primary)));
+                            child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(children: [
+                                        Expanded(
+                                            child: Text(
+                                                '#${o['number']}  ·  ${customerName(o)}',
+                                                style: theme
+                                                    .textTheme.titleMedium)),
+                                        const Icon(Icons.chevron_right)
+                                      ]),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                          [
+                                            '${tr(ctx, val(o, 'garment'))} × ${o['quantity']}',
+                                            ...shades
+                                          ].join('  ·  '),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis),
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                          spacing: 8,
+                                          runSpacing: 6,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            statusPill(val(o, 'status')),
+                                            if (late) statusPill('Overdue'),
+                                            if (!finished &&
+                                                jobFor(o)?['due_date'] != null)
+                                              Text(
+                                                  "${tr(ctx, 'Worker deadline')} · $deadline",
+                                                  style: theme
+                                                      .textTheme.bodySmall),
+                                            Text(
+                                                "${tr(ctx, 'Collection date')} · ${val(o, 'due_date')}",
+                                                style:
+                                                    theme.textTheme.bodySmall)
+                                          ])
+                                    ]))));
                   });
           return Dialog(
               insetPadding: const EdgeInsets.all(18),
@@ -117,20 +196,24 @@ extension _WorkerCards on _WorkspaceState {
                   height: 520,
                   child: DefaultTabController(
                       length: 2,
+                      initialIndex: ongoing.isEmpty && done.isNotEmpty ? 1 : 0,
                       child: Column(children: [
                         ListTile(
                             leading: const Icon(Icons.badge_outlined),
                             title: Text(val(e, 'name')),
                             subtitle: Text(tr(ctx, val(e, 'role_name'))),
                             trailing: const CloseButton()),
-                        TabBar(tabs: [
-                          Tab(
-                              text:
-                                  '${tr(ctx, 'Ongoing')} (${ongoing.length})'),
-                          Tab(
-                              text:
-                                  '${tr(ctx, 'Completed jobs')} (${done.length})')
-                        ]),
+                        TabBar(
+                            isScrollable: true,
+                            tabAlignment: TabAlignment.start,
+                            tabs: [
+                              Tab(
+                                  text:
+                                      '${tr(ctx, 'Ongoing')} (${ongoing.length})'),
+                              Tab(
+                                  text:
+                                      '${tr(ctx, 'Completed jobs')} (${done.length})')
+                            ]),
                         Expanded(
                             child: TabBarView(
                                 children: [list(ongoing), list(done)]))

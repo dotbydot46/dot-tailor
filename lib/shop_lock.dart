@@ -69,6 +69,7 @@ class _LockDialog extends StatefulWidget {
 
 class _LockState extends State<_LockDialog> {
   bool busy = false;
+  final visible = <String>{};
   String current = '', next = '', confirm = '', error = '';
   Future<void> submit() async {
     if (busy) return;
@@ -108,12 +109,33 @@ class _LockState extends State<_LockDialog> {
         Padding(
             padding: const EdgeInsets.only(top: 12),
             child: TextField(
-                obscureText: true,
+                obscureText: !visible.contains(label),
+                autofocus: label ==
+                    (widget.existing
+                        ? 'Password'
+                        : 'New password (10+ characters)'),
                 enableSuggestions: false,
                 autocorrect: false,
                 enabled: !busy,
                 onChanged: changed,
-                decoration: InputDecoration(labelText: tr(context, label)),
+                decoration: InputDecoration(
+                    labelText: tr(context, label),
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                        tooltip: tr(
+                            context,
+                            visible.contains(label)
+                                ? 'Hide password'
+                                : 'Show password'),
+                        onPressed: busy
+                            ? null
+                            : () => setState(() {
+                                  if (!visible.add(label))
+                                    visible.remove(label);
+                                }),
+                        icon: Icon(visible.contains(label)
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined))),
                 textInputAction:
                     last ? TextInputAction.done : TextInputAction.next,
                 onSubmitted: last ? (_) => submit() : null));
@@ -121,7 +143,11 @@ class _LockState extends State<_LockDialog> {
         canPop: !busy,
         child: AlertDialog(
             icon: const Icon(Icons.lock_outline),
-            title: Tr(widget.setup ? 'Shop password' : 'Unlock shop'),
+            title: Tr(widget.setup
+                ? (widget.existing
+                    ? 'Change shop password'
+                    : 'Set shop password')
+                : 'Unlock shop'),
             content: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (widget.existing)

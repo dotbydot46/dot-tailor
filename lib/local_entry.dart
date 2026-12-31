@@ -4,14 +4,32 @@ const _localNotice = offlineEdition
     ? 'No account or internet needed. Records stay on this PC. Save a backup to a separate drive.'
     : 'A separate shop for this Windows account. Mobile view is optional.';
 
-class OfflineWelcome extends StatelessWidget {
+class OfflineWelcome extends StatefulWidget {
   final Directory? directory;
   const OfflineWelcome({super.key, this.directory});
 
   @override
+  State<OfflineWelcome> createState() => _OfflineWelcomeState();
+}
+
+class _OfflineWelcomeState extends State<OfflineWelcome> {
+  bool opening = false;
+  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final entry = LocalEntry(directory: directory);
+    final entry = LocalEntry(directory: widget.directory);
+    final protected =
+        entry.shopDirectory != null && ShopLock(entry.shopDirectory!).enabled;
+    Future<void> open({bool recover = false, bool setup = false}) async {
+      if (opening) return;
+      setState(() => opening = true);
+      try {
+        await entry.open(context, recover: recover, setup: setup);
+      } finally {
+        if (mounted) setState(() => opening = false);
+      }
+    }
+
     return Scaffold(
         body: SafeArea(
             child: Column(children: [
@@ -23,14 +41,21 @@ class OfflineWelcome extends StatelessWidget {
               child: SingleChildScrollView(
                   padding: const EdgeInsets.all(20),
                   child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
+                      constraints: const BoxConstraints(maxWidth: 480),
                       child: Card(
                           clipBehavior: Clip.antiAlias,
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const ColoredBox(
-                                    color: dotNavy,
+                                const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                            colors: [
+                                          dotNavy,
+                                          Color(0xff125751)
+                                        ],
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight)),
                                     child: Padding(
                                         padding:
                                             EdgeInsets.symmetric(vertical: 32),
@@ -46,9 +71,6 @@ class OfflineWelcome extends StatelessWidget {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
-                                          Icon(Icons.computer_outlined,
-                                              color: colors.primary, size: 32),
-                                          const SizedBox(height: 10),
                                           Tr('Offline edition',
                                               textAlign: TextAlign.center,
                                               style: Theme.of(context)
@@ -57,27 +79,68 @@ class OfflineWelcome extends StatelessWidget {
                                           const SizedBox(height: 10),
                                           const Tr(_localNotice,
                                               textAlign: TextAlign.center),
-                                          const SizedBox(height: 24),
+                                          const SizedBox(height: 20),
+                                          Container(
+                                              decoration: BoxDecoration(
+                                                  color: protected
+                                                      ? colors.primaryContainer
+                                                      : colors
+                                                          .surfaceContainerHigh,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          12)),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      vertical: 12,
+                                                      horizontal: 14),
+                                              child: Row(children: [
+                                                Icon(
+                                                    protected
+                                                        ? Icons
+                                                            .verified_user_outlined
+                                                        : Icons
+                                                            .lock_open_outlined,
+                                                    color: protected
+                                                        ? colors
+                                                            .onPrimaryContainer
+                                                        : colors
+                                                            .onSurfaceVariant),
+                                                const SizedBox(width: 10),
+                                                Expanded(
+                                                    child: Tr(
+                                                        protected
+                                                            ? 'Password required'
+                                                            : 'Shop is unlocked',
+                                                        style: Theme.of(context)
+                                                            .textTheme
+                                                            .titleSmall)),
+                                              ])),
+                                          const SizedBox(height: 14),
                                           FilledButton.icon(
-                                              onPressed: () =>
-                                                  entry.open(context),
-                                              icon: const Icon(
-                                                  Icons.storefront_outlined),
-                                              label:
-                                                  const Tr('Open local shop')),
+                                              onPressed:
+                                                  opening ? null : () => open(),
+                                              icon: Icon(protected
+                                                  ? Icons.lock_outline
+                                                  : Icons.storefront_outlined),
+                                              label: Tr(protected
+                                                  ? 'Unlock shop'
+                                                  : 'Open local shop')),
                                           const SizedBox(height: 10),
                                           OutlinedButton.icon(
-                                              onPressed: () => entry
-                                                  .open(context, recover: true),
+                                              onPressed: opening
+                                                  ? null
+                                                  : () => open(setup: true),
+                                              icon: const Icon(Icons.password),
+                                              label: Tr(protected
+                                                  ? 'Change shop password'
+                                                  : 'Set shop password')),
+                                          TextButton.icon(
+                                              onPressed: opening
+                                                  ? null
+                                                  : () => open(recover: true),
                                               icon: const Icon(Icons.restore),
                                               label:
                                                   const Tr('Restore backup')),
-                                          TextButton.icon(
-                                              onPressed: () => entry
-                                                  .open(context, setup: true),
-                                              icon: const Icon(
-                                                  Icons.lock_outline),
-                                              label: const Tr('Shop password')),
                                         ]))
                               ])))))),
       const Padding(
@@ -90,16 +153,21 @@ class OfflineWelcome extends StatelessWidget {
 class LocalEntry extends StatelessWidget {
   final Directory? directory;
   const LocalEntry({super.key, this.directory});
+  Directory? get shopDirectory {
+    final folder = Platform.environment['LOCALAPPDATA'];
+    return directory ??
+        (folder == null
+            ? null
+            : Directory(
+                '$folder/Dot Academy/${offlineEdition ? 'Dot Tailor Offline' : 'Dot Tailor'}'));
+  }
+
   Future<void> open(BuildContext context,
       {bool recover = false, bool setup = false}) async {
     LocalShop? store;
     try {
-      final folder = Platform.environment['LOCALAPPDATA'];
-      if (directory == null && folder == null)
-        throw StateError('Missing profile');
-      final dir = directory ??
-          Directory(
-              '$folder/Dot Academy/${offlineEdition ? 'Dot Tailor Offline' : 'Dot Tailor'}');
+      final dir = shopDirectory;
+      if (dir == null) throw StateError('Missing profile');
       dir.createSync(recursive: true);
       if (offlineEdition || setup) {
         if (!await ShopLock(dir).prompt(context, setup: setup) ||
