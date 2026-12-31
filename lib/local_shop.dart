@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'pilot.dart';
 import 'order_measurement.dart';
 import 'dart:ffi';
 import 'dart:io';
@@ -37,7 +38,8 @@ class LocalShop {
   final String? cloud;
   final String? account;
   bool get hybrid => cloud != null;
-  LocalShop(this.path, {this.cloud, this.account}) {
+  final Pilot? pilot;
+  LocalShop(this.path, {this.cloud, this.account, this.pilot}) {
     try {
       using((a) {
         final out = a<Pointer<Void>>();
@@ -93,6 +95,7 @@ class LocalShop {
   static String _quote(String s) => "'" + s.replaceAll("'", "''") + "'";
   static String get _now => DateTime.now().toUtc().toIso8601String();
   void _put(String kind, RecordMap row) {
+    if (kind == 'shop') pilot?.check(row);
     if (kind != 'monitor' && kind != 'outbox') changes++;
     final id = row['id'] as String;
     _sql(
@@ -250,6 +253,7 @@ class LocalShop {
 
   void _replace(RecordMap data) {
     validate(data);
+    pilot?.check(data['shop'].single as RecordMap);
     if (list('monitor').firstOrNull?['owner'] != null)
       throw StateError('Sharing active');
     _transaction(() {
@@ -265,7 +269,11 @@ class LocalShop {
     });
   }
 
-  RecordMap? get shop => _get('shop', 'local');
+  RecordMap? get shop {
+    final row = _get('shop', 'local');
+    if (row != null) pilot?.check(row);
+    return row;
+  }
   void configure(
       String name, String operatorName, String currency, String unit) {
     if (shop != null) throw StateError('Already set up');

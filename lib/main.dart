@@ -8,6 +8,7 @@ import 'brand_logo.dart';
 import 'login_visual.dart';
 import 'local_shop.dart';
 import 'shop_lock.dart';
+import 'pilot.dart';
 import 'pieces.dart';
 import 'shop_backup.dart';
 import 'measurement_studio.dart';
@@ -536,9 +537,10 @@ class _TailorSettingsState extends State<TailorSettings>{
  Widget heading(String label)=>Padding(padding:const EdgeInsets.only(top:18,bottom:8),child:Tr(label,style:Theme.of(context).textTheme.titleMedium));
  Future<void> editShop()async{
   if(saving||!widget.canEditShop)return;
-  final d=await editFields(context,'Edit shop details',[Field('name','Shop name',shopName),Field('unit','Default measurement unit',unit,['in','cm'])]);
+  final d=await editFields(context,'Edit shop details',[if(!fixedPilot)Field('name','Shop name',shopName),Field('unit','Default measurement unit',unit,['in','cm'])]);
   if(d==null||!mounted)return;
   setState(()=>saving=true);
+  if(fixedPilot)d['name']=shopName;
   try{await widget.onSaveShop(d['name']!,d['unit']!);if(mounted){setState((){shopName=d['name']!;unit=d['unit']!;});ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Shop settings saved')));}}
   catch(e){if(mounted)showError(context,e);}
   finally{if(mounted)setState(()=>saving=false);}
@@ -571,7 +573,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    if(!offlineEdition)heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr(offlineEdition?'Close shop':'Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} ${offlineEdition?'0.8.11':'0.8.7-pilot'}'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} ${offlineEdition?'0.8.12':'0.8.7-pilot'}'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
   ]));
  }
 }

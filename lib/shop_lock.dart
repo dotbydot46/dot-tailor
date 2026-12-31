@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'pilot.dart';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
@@ -16,7 +17,24 @@ Uint8List deriveLockKey((String, Uint8List) input) {
 class ShopLock {
   final File file;
   ShopLock(Directory dir) : file = File('${dir.path}/shop.lock');
-  bool get enabled => file.existsSync();
+  Pilot? identity;
+  bool get enabled => fixedPilot || file.existsSync();
+  Future<bool> unlockPilot(String code, String password) async {
+    final account = Pilot.account(file.parent);
+    final saved = account.existsSync();
+    if (saved) {
+      code = account.readAsStringSync();
+    } else if (File('${file.parent.path}/shop.sqlite').existsSync()) {
+      return false;
+    }
+    identity = Pilot.authenticate(code, password);
+    if (identity == null) return false;
+    if (!saved) {
+      account.createSync(exclusive: true);
+      account.writeAsStringSync(code, flush: true);
+    }
+    return true;
+  }
   Future<bool> verify(String password) async {
     final record = file.readAsBytesSync();
     if (record.length != 48) return false;
@@ -30,6 +48,7 @@ class ShopLock {
   }
 
   Future<void> set(String password, {String? previous}) async {
+    if (fixedPilot) throw StateError('Fixed account');
     if (password.trim().length < 10) throw const FormatException();
     final old = enabled ? file.readAsBytesSync() : null;
     if (old != null && (previous == null || !await verify(previous)))
@@ -50,6 +69,7 @@ class ShopLock {
   }
 
   Future<bool> prompt(BuildContext context, {bool setup = false}) async {
+    if (fixedPilot && setup) return false;
     if (!enabled && !setup) return true;
     return await showDialog<bool>(
             context: context,
@@ -70,6 +90,7 @@ class _LockDialog extends StatefulWidget {
 class _LockState extends State<_LockDialog> {
   bool busy = false;
   final visible = <String>{};
+  String code = '';
   String current = '', next = '', confirm = '', error = '';
   Future<void> submit() async {
     if (busy) return;
@@ -85,7 +106,7 @@ class _LockState extends State<_LockDialog> {
     try {
       if (widget.setup) {
         await widget.lock.set(next, previous: current);
-      } else if (!await widget.lock.verify(current)) {
+      } else if (!(fixedPilot ? await widget.lock.unlockPilot(code.trim(), current.trim()) : await widget.lock.verify(current))) {
         await Future<void>.delayed(const Duration(seconds: 1));
         throw const FormatException();
       }
@@ -109,6 +130,7 @@ class _LockState extends State<_LockDialog> {
         Padding(
             padding: const EdgeInsets.only(top: 12),
             child: TextField(
+                textDirection: TextDirection.ltr,
                 obscureText: !visible.contains(label),
                 autofocus: label ==
                     (widget.existing
@@ -150,6 +172,15 @@ class _LockState extends State<_LockDialog> {
                 : 'Unlock shop'),
             content: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (fixedPilot && !Pilot.account(widget.lock.file.parent).existsSync())
+                TextField(
+                  enabled: !busy, autocorrect: false, enableSuggestions: false,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    labelText: const {'ps':'د فعالولو کوډ', 'fa':'کد فعال‌سازی'}[LanguageScope.of(context)] ?? 'Activation code',
+                    helperText: tr(context, 'Paste once'),
+                    prefixIcon: const Icon(Icons.key)),
+                  onChanged: (v) => code = v),
               if (widget.existing)
                 field('Password', (v) => current = v, last: !widget.setup),
               if (widget.setup) ...[

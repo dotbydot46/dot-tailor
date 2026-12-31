@@ -71,6 +71,7 @@ extension _Desktop on _WorkspaceState {
         final html = await orderPrintHtml(
             order: order,
             shopName: val(settings, 'name'),
+            pilotOperator: local?.pilot?.operatorName ?? '',
             lang: LanguageScope.of(context),
             workerName: employeeName(order),
             deadline: job == null ? '' : val(job, 'due_date'),

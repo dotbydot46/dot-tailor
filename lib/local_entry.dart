@@ -1,6 +1,6 @@
 part of 'main.dart';
 
-const _localNotice = offlineEdition
+const _localNotice = fixedPilot ? 'This PC only' : offlineEdition
     ? 'No account or internet needed. Records stay on this PC. Save a backup to a separate drive.'
     : 'A separate shop for this Windows account. Mobile view is optional.';
 
@@ -125,8 +125,8 @@ class _OfflineWelcomeState extends State<OfflineWelcome> {
                                               label: Tr(protected
                                                   ? 'Unlock shop'
                                                   : 'Open local shop')),
-                                          const SizedBox(height: 10),
-                                          OutlinedButton.icon(
+                                          if (!fixedPilot) const SizedBox(height: 10),
+                                          if (!fixedPilot) OutlinedButton.icon(
                                               onPressed: opening
                                                   ? null
                                                   : () => open(setup: true),
@@ -159,7 +159,7 @@ class LocalEntry extends StatelessWidget {
         (folder == null
             ? null
             : Directory(
-                '$folder/Dot Academy/${offlineEdition ? 'Dot Tailor Offline' : 'Dot Tailor'}'));
+                '$folder/Dot Academy/${fixedPilot ? 'Dot Tailor P01' : offlineEdition ? 'Dot Tailor Offline' : 'Dot Tailor'}'));
   }
 
   Future<void> open(BuildContext context,
@@ -169,8 +169,9 @@ class LocalEntry extends StatelessWidget {
       final dir = shopDirectory;
       if (dir == null) throw StateError('Missing profile');
       dir.createSync(recursive: true);
-      if (offlineEdition || setup) {
-        if (!await ShopLock(dir).prompt(context, setup: setup) ||
+      final lock = ShopLock(dir);
+      if (fixedPilot || offlineEdition || setup) {
+        if (!await lock.prompt(context, setup: setup) ||
             !context.mounted) return;
         if (setup) {
           ScaffoldMessenger.of(context)
@@ -178,7 +179,12 @@ class LocalEntry extends StatelessWidget {
           return;
         }
       }
-      final db = store = LocalShop('${dir.path}/shop.sqlite');
+      final pilot = lock.identity;
+      if (fixedPilot && pilot == null) return;
+      final db = store = LocalShop('${dir.path}/shop.sqlite', pilot: pilot);
+      if (pilot != null && db.shop == null) {
+        db.configure(pilot.shop, pilot.operatorName, 'AFN', 'in');
+      }
       if (recover) {
         final route =
             MaterialPageRoute<bool>(builder: (_) => BackupPage(ShopBackup(db)));

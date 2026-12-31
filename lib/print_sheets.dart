@@ -134,6 +134,7 @@ Future<String> _sample(String key, String choice) async {
 Future<String> orderPrintHtml(
     {required RowData order,
     required String shopName,
+    String pilotOperator = '',
     required String lang,
     required String workerName,
     required String deadline,
@@ -227,7 +228,7 @@ Future<String> orderPrintHtml(
     }
     if (receipt)
       b.write(
-          '<footer><b>${_safe(shopName)}</b><bdi dir="ltr">Dot Tailor ${_safe(number)}</bdi></footer>');
+          '<footer><b>${_safe(shopName)}${fixedPilot ? ' · ${_safe(pilotOperator)}' : ''}</b><bdi dir="ltr">Dot Tailor ${_safe(number)}</bdi></footer>');
     b.write('</div></article>');
     return b.toString();
   }

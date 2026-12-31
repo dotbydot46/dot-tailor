@@ -13,8 +13,8 @@ if (!(Test-Path windows)) {
 }
 $cpp='windows/runner/main.cpp'
 $rc='windows/runner/Runner.rc'
-$title = if ($Offline) {'L"Dot Tailor Offline"'} else {'L"Dot Tailor"'}
-(Get-Content $cpp -Raw).Replace('L"dot_tailor"', $title).Replace('L"Dot Tailor"', $title).Replace('L"Dot Tailor Offline"', $title) | Set-Content $cpp -Encoding utf8
+$title = if ($Offline) {'L"Dot Tailor P01"'} else {'L"Dot Tailor"'}
+(Get-Content $cpp -Raw).Replace('L"dot_tailor"', $title).Replace('L"Dot Tailor"', $title).Replace('L"Dot Tailor P01"', $title) | Set-Content $cpp -Encoding utf8
 (Get-Content $rc -Raw).Replace('"dot_tailor"', '"Dot Tailor"').Replace('"com.dotbydot"', '"Dot Academy"') | Set-Content $rc -Encoding utf8
 # Use the same transparent mark as the Android and login screens.
 $source = Get-Content lib/brand_logo.dart -Raw
@@ -28,7 +28,7 @@ if (Get-Command magick -ErrorAction SilentlyContinue) {
 if ($PrepareOnly) {return}
 if ($Offline) {
   Invoke-FlutterStep pub get
-  Invoke-FlutterStep build windows --release --build-name=0.8.11 --build-number=41 --dart-define=DOT_LOCAL_ONLY=true
+  Invoke-FlutterStep build windows --release --build-name=0.8.12 --build-number=42 --dart-define=DOT_LOCAL_ONLY=true --dart-define=DOT_FIXED_PILOT=true
 } else {
 # The pilot uses the same public client settings as Android. No privileged keys.
 if (!$env:SUPABASE_URL -or !$env:SUPABASE_KEY) {
