@@ -4,6 +4,7 @@ import 'package:dot_tailor/local_shop.dart';
 import 'package:dot_tailor/pilot.dart';
 import 'package:dot_tailor/shop_lock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -31,7 +32,61 @@ void main() {
       dir.deleteSync(recursive: true);
     }
   });
+  test('First activation persists only after successful login', () async {
+    final dir = Directory.systemTemp.createTempSync('p01-credentials-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final lock = ShopLock(dir);
+    expect(await lock.unlockPilot(code, 'wrong-password'), isFalse);
+    expect(Pilot.account(dir).existsSync(), isFalse);
+    expect(await lock.unlockPilot(code, 'example-password'), isTrue);
+    final reopened = ShopLock(dir);
+    expect(await reopened.unlockPilot('', 'wrong-password'), isFalse);
+    expect(await reopened.unlockPilot('', 'example-password'), isTrue);
+    expect(reopened.identity!.shop, 'Example');
+    expect(Pilot.account(dir).readAsStringSync(), code);
+    Pilot.account(dir).deleteSync();
+    File('${dir.path}/shop.sqlite').createSync();
+    expect(await reopened.unlockPilot(code, 'example-password'), isFalse);
+  });
   if (!fixedPilot) return;
+  testWidgets('Open, lock, and reopen the same shop without setup', (t) async {
+    final dir = Directory.systemTemp.createTempSync('p01-open-');
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    await t.binding.setSurfaceSize(const Size(1200, 800));
+    try {
+      await t.pumpWidget(MaterialApp(home: OfflineWelcome(directory: dir)));
+      await t.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await t.tap(find.text('Unlock shop'));
+        await t.pumpAndSettle();
+        expect(find.byType(TextField), findsNWidgets(i == 0 ? 2 : 1));
+        if (i == 0) await t.enterText(find.byType(TextField).first, code);
+        await t.enterText(find.byType(TextField).last, 'example-password');
+        await t.tap(find.widgetWithText(FilledButton, 'Unlock shop').last);
+        await t.pumpAndSettle();
+        expect(find.byType(Workspace), findsOneWidget);
+        expect(find.text('Create local shop'), findsNothing);
+        if (Platform.isWindows) {
+          await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+          await t.pumpAndSettle();
+        }
+        await t.tap(find.byTooltip('Lock shop'));
+        await t.pumpAndSettle();
+        expect(find.byType(Workspace), findsNothing);
+      }
+      final saved = LocalShop('${dir.path}/shop.sqlite');
+      try {
+        expect(saved.shop!['name'], 'Example');
+        expect(saved.shop!['operator'], 'Owner');
+      } finally {
+        saved.close();
+      }
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      await t.binding.setSurfaceSize(null);
+      dir.deleteSync(recursive: true);
+    }
+  });
   testWidgets('Fresh and restored shops require activation even without lock file', (t) async {
     final dir = Directory.systemTemp.createTempSync('activation-');
     addTearDown(() => dir.deleteSync(recursive: true));

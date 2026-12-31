@@ -78,6 +78,8 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      - name: Verify fixed account login, lock, restore and reopen
+        run: flutter test --no-pub --dart-define=DOT_FIXED_PILOT=true --dart-define=DOT_LOCAL_ONLY=true test/pilot_test.dart
       - run: flutter build apk --debug --dart-define=SUPABASE_URL=https://shtwxjazzhntqdlhrity.supabase.co --dart-define=SUPABASE_KEY=sb_publishable_9ufryKexIuSM8w46GK0vMA_8A4tAHOY
       - uses: actions/upload-artifact@v4
         with:
