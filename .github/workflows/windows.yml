@@ -2,8 +2,8 @@ name: Windows offline pilot
 on:
   workflow_dispatch:
   push:
-    branches: [feature/offline-pilot-088]
-    paths: ['lib/**', 'scripts/windows.ps1', 'installer/**', '.github/workflows/windows.yml', 'pubspec.*']
+    branches: [feature/offline-pilot-088, feature/offline-pilot-0810]
+    paths: ['lib/**', 'test/**', 'scripts/windows.ps1', 'installer/**', '.github/workflows/windows.yml', 'pubspec.*']
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,8 @@ jobs:
       - name: Build desktop and installer
         shell: pwsh
         run: ./scripts/windows.ps1 -Offline
+      - name: Check offline entry, local recovery and garment cards
+        run: flutter test --no-pub --dart-define=DOT_LOCAL_ONLY=true test/offline_edition_test.dart test/cards_test.dart
       - name: Test installed Windows application
         shell: pwsh
         run: |
@@ -37,6 +39,6 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: Dot-Tailor-Offline-Windows-0.8.9
+          name: Dot-Tailor-Offline-Windows-0.8.10
           path: build/installer/*.exe
           if-no-files-found: error

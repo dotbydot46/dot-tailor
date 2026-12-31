@@ -81,6 +81,7 @@ class _SavedPrintBarState extends State<_SavedPrintBar> {
 }
 
 class _ProductionCardState extends State<ProductionCard> {
+  int pieceIndex=0;
   final checked = <int>{};
   bool closing = false;
   static const inspection = [
@@ -140,7 +141,7 @@ class _ProductionCardState extends State<ProductionCard> {
               : tr(context, widget.actions[key] ?? key);
   @override
   Widget build(BuildContext context) {
-    final o = widget.order, lang = LanguageScope.of(context);
+    final o = pieceAt(widget.order,pieceIndex), lang = LanguageScope.of(context);
     final raw = o['snapshot'];
     final snap = raw is Map ? raw : null;
     final stored = snap?['values'];
@@ -489,6 +490,7 @@ class _ProductionCardState extends State<ProductionCard> {
                                       child: Tr('Customer contact recorded')),
                               ])),
                       const SizedBox(height: 16),
+                      if(pieceCount(widget.order)>1) PieceStrip(order:widget.order,selected:pieceIndex,onTap:(i)=>setState(()=>pieceIndex=i)),
                       if (design.notes.isNotEmpty) ...[
                         section(Icons.notes_rounded,
                             tr(context, 'Instructions'), Text(design.notes)),

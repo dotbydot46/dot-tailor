@@ -85,7 +85,8 @@ button:hover{background:#066458}button:focus-visible{outline:3px solid white;out
 .both:not(.long) .receipt::after{content:"";position:absolute;inset-inline:0;bottom:-.35mm;height:.7mm;border-inline:6mm solid #222}
 .both:not(.long) .receipt{position:relative;height:140.5mm;border-bottom:1px dashed #555}
 .both:not(.long) .sheet{padding-top:7mm}
-.long .receipt+.sheet{break-before:page}
+.long .receipt+.sheet,.long .sheet+.sheet,body:not(.both) .sheet+.sheet{break-before:page}
+.both:not(.long) .sheet:nth-child(odd){break-before:page;height:140.5mm;border-bottom:1px dashed #555}
 .long .receipt+.sheet{margin-top:0}
 @media screen{article{min-height:131mm}.long .receipt+.sheet{border-top:3mm solid #e9eff2;padding-top:5mm}}
 @media print{body{color:black;background:white}nav,aside{display:none}main{padding:0;margin:0;box-shadow:none;width:194mm}article *{color:black!important;border-color:#777!important}}
@@ -146,15 +147,19 @@ Future<String> orderPrintHtml(
   final number = '#${order["number"]}';
   final stamp = DateTime.tryParse(val(order, 'created_at'))?.toLocal();
   final date = stamp?.toIso8601String().split('T').first ?? '';
-  Future<String> card(bool receipt) async {
+  final source=order;
+  final count=pieceCount(source);
+  final samples=<(String,String),Future<String>>{};
+  Future<String> card(bool receipt,[int piece=0]) async {
+    final order=receipt?source:pieceAt(source,piece);
     final b = StringBuffer();
-    final title = t(receipt ? 'Customer receipt' : 'Worker sheet');
+    final title = t(receipt ? 'Customer receipt' : 'Worker sheet')+(!receipt&&count>1?' · ${piece+1}/$count':'');
     b.write(
         '<article class="${receipt ? 'receipt' : 'sheet'}"><div class="card"><header><div><small dir="ltr">● ● ● &nbsp; DOT TAILOR</small><h1>${_safe(shopName)}</h1></div><div><b>${_safe(title)}</b><bdi dir="ltr">${_safe(number)}</bdi></div></header><div class="facts">');
     if (date.isNotEmpty) b.write(_pair(t('Order date'), date));
     b.write(_pair(
-        t('Garment'), '${t(val(order, "garment"))} × ${order["quantity"]}'));
-    if (val(order, 'colour').isNotEmpty)
+        t('Garment'), '${t(val(order, "garment"))} × ${!receipt&&count>1?1:order["quantity"]}'));
+    if ((!receipt || count==1)&&val(order, 'colour').isNotEmpty)
       b.write(_pair(t('Fabric colour'), val(order, 'colour')));
     if (receipt) {
       final total = money(order['price']);
@@ -209,7 +214,7 @@ Future<String> orderPrintHtml(
             field.key == 'card_pattern' ||
             !field.choices.containsKey(choice)) continue;
         sketches.write(
-            '<div class="sample">${await _sample(field.key, choice)}<div><span>${_safe(field.labels[index])}</span><b>${_safe(field.choices[choice]![index])}</b></div></div>');
+            '<div class="sample">${await samples.putIfAbsent((field.key,choice),()=>_sample(field.key,choice))}<div><span>${_safe(field.labels[index])}</span><b>${_safe(field.choices[choice]![index])}</b></div></div>');
       }
       if (sketches.isNotEmpty)
         b.write(
@@ -227,8 +232,12 @@ Future<String> orderPrintHtml(
     return b.toString();
   }
 
-  final cards =
-      both ? (await card(true)) + (await card(false)) : await card(receipt);
+  final output=StringBuffer();
+  if(both||receipt)output.write(await card(true));
+  if(both||!receipt){
+    for(var i=0;i<count;i++){output.write(await card(false,i));}
+  }
+  final cards=output.toString();
   return _cards(
       lang,
       t(both

@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart' show mapEquals;
+import 'dart:convert';
+import 'pieces.dart';
 import 'draft_guard.dart';
 import 'order_measurement.dart';
 import 'package:flutter/material.dart';
@@ -50,6 +52,35 @@ class _OrderEditorState extends State<OrderEditor>{
  final form=GlobalKey<FormState>();
  final garment=TextEditingController(text:'Perahan Tunban');
  final colour=TextEditingController();
+ final pieces=<String,OrderRow>{};
+ OrderRow get cardData=>{
+ 'pieces':pieces,'quantity':parseOrderQuantity(quantity.text)??1,'snapshot':chosen,
+ 'colour':colour.text.trim(),'notes':StyleNote(notes.text,preferences).encode()};
+ Future<void> editPiece(int i)async{
+ if(i==0){setState((){step=0;editingDesign=true;});return;}
+ final current=pieceAt(cardData,i);
+ final snap=current['snapshot'] as Map;
+ final originalShade=orderValue(current,'colour');
+ var shade=originalShade;
+ final action=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+ title:Text('${tr(ctx,'Card')} ${i+1}'),
+ content:TextFormField(initialValue:shade,decoration:InputDecoration(labelText:tr(ctx,'Fabric colour')),onChanged:(v)=>shade=v),
+ actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Tr('Cancel')),OutlinedButton(onPressed:()=>Navigator.pop(ctx,true),child:const Tr('Measurements and design')),FilledButton(onPressed:()=>Navigator.pop(ctx,false),child:const Tr('Save'))]));
+ if(!mounted||action==null)return;
+ OrderRow? changes;
+ if(action){
+ changes=await Navigator.push<OrderRow>(context,MaterialPageRoute(builder:(_)=>MeasurementStudio(customer:'${widget.customer} · ${i+1}',unit:snap['unit']??widget.defaultUnit,garment:garment.text,lockGarment:true,old:Map.of(snap['values'] as Map),notes:current['notes'])));
+ if(!mounted||changes==null)return;
+ }
+ // A colour override alone must still inherit later fitting and design edits.
+ final variant=Map<String,dynamic>.of(pieces['$i']??{});
+ if(shade.trim()!=originalShade)variant['colour']=shade.trim();
+ if(changes!=null){
+   variant['notes']=changes['notes'];
+   variant['snapshot']={...Map<String,dynamic>.from(snap),'values':changes['values']};
+ }
+ if(variant.isNotEmpty)setState(()=>pieces['$i']=variant);
+ }
  final quantity=TextEditingController(text:'1');
  final total=TextEditingController();
  final advance=TextEditingController(text:'0');
@@ -94,6 +125,12 @@ class _OrderEditorState extends State<OrderEditor>{
      preferences..clear()..addAll(design.preferences)..remove('card_pattern');
    }else{selectMeasurement(null);}
    if(['Customer','Shop'].contains(source['fabric']))fabric=source['fabric'];
+   if(widget.localOrder&&source['pieces'] is Map){
+   for(final e in (source['pieces'] as Map).entries){
+   final copy=Map<String,dynamic>.from(e.value)..remove('colour');
+   if(copy.isNotEmpty)pieces[e.key.toString()]=copy;
+   }
+   }
    quantity.text=orderValue(source,'quantity');
    total.text=orderValue(source,'price');
    final date=DateTime.tryParse(orderValue(source,'due_date'));
@@ -105,7 +142,7 @@ class _OrderEditorState extends State<OrderEditor>{
  }
  late final Map<String,Object?> original;
  Map<String,Object?> get draft=>{
-   'colour':colour.text,'measurement':measurement,'employee':employee,'due':due,'fabric':fabric,
+   'pieces':jsonEncode(pieces),'colour':colour.text,'measurement':measurement,'employee':employee,'due':due,'fabric':fabric,
    'notes':notes.text,'garment':garment.text,'quantity':quantity.text,
    'total':total.text,'advance':advance.text,
    for(final e in preferences.entries) 'style-${e.key}':e.value,
@@ -142,7 +179,16 @@ class _OrderEditorState extends State<OrderEditor>{
  }
  void adjustQuantity(int delta){
    final value=((parseOrderQuantity(quantity.text)??1)+delta).clamp(1,1000);
-   setState(()=>quantity.text=value.toString());
+   quantity.text=value.toString();
+   updateQuantity();
+ }
+ void updateQuantity(){
+   final count=parseOrderQuantity(quantity.text);
+   setState((){
+     if(count!=null&&count>0&&count<=1000){
+       pieces.removeWhere((k,_)=>int.parse(k)>=count);
+     }
+   });
  }
  Widget savedSelection(OrderRow? record){
    final theme=Theme.of(context);
@@ -176,14 +222,14 @@ class _OrderEditorState extends State<OrderEditor>{
  if(step<2){FocusScope.of(context).unfocus();setState(()=>step++);return;}
  if(problem!=null||garment.text.trim().isEmpty){message(problem??'Required');return;}
  setState(()=>closing=true);
- final payload=<String,dynamic>{if(widget.localOrder && colour.text.trim().isNotEmpty)'colour':colour.text.trim(),'g':garment.text.trim(),'q':parseOrderQuantity(quantity.text)!,'d':orderDate(due),'p':parseOrderAmount(total.text)!,'a':parseOrderAmount(advance.text)!,'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee};
+ final payload=<String,dynamic>{if(widget.localOrder)'pieces':{for(final e in pieces.entries)if(int.parse(e.key)<parseOrderQuantity(quantity.text)!)e.key:e.value},if(widget.localOrder && colour.text.trim().isNotEmpty)'colour':colour.text.trim(),'g':garment.text.trim(),'q':parseOrderQuantity(quantity.text)!,'d':orderDate(due),'p':parseOrderAmount(total.text)!,'a':parseOrderAmount(advance.text)!,'f':fabric,'n':StyleNote(notes.text,preferences).encode(),'m':measurement,'e':employee};
  try{
    await widget.onSave?.call(payload);
    if(mounted)Navigator.pop(context,payload);
  }catch(_){if(mounted){setState(()=>closing=false);message('Order save failed');}}
  }
  void message(String key)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Tr(key)));
- Widget field(TextEditingController c,String label,{bool number=false,int lines=1,bool readOnly=false})=>Padding(padding:const EdgeInsets.only(bottom:12),child:TextFormField(controller:c,readOnly:readOnly,maxLines:lines,keyboardType:number?const TextInputType.numberWithOptions(decimal:true):TextInputType.text,textDirection:number?TextDirection.ltr:null,decoration:InputDecoration(labelText:tr(context,label)),onChanged:(_)=>setState((){})));
+ Widget field(TextEditingController c,String label,{bool number=false,int lines=1,bool readOnly=false})=>Padding(padding:const EdgeInsets.only(bottom:12),child:TextFormField(controller:c,readOnly:readOnly,maxLines:lines,keyboardType:number?const TextInputType.numberWithOptions(decimal:true):TextInputType.text,textDirection:number?TextDirection.ltr:null,decoration:InputDecoration(labelText:tr(context,label)),onChanged:(_){if(c==quantity){updateQuantity();}else{setState((){});}}));
  String money(num value)=>'${widget.currency} ${value.toStringAsFixed(value%1==0?0:2)}';
  Widget section(IconData icon,String title,List<Widget> children)=>Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Row(children:[Icon(icon,color:Theme.of(context).colorScheme.primary),const SizedBox(width:8),Expanded(child:Tr(title,style:Theme.of(context).textTheme.titleMedium))]),const SizedBox(height:12),...children])));
  Widget pair(String label,String value)=>Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[Expanded(child:Tr(label)),Flexible(child:Text(value,textAlign:TextAlign.end))]));
@@ -231,6 +277,9 @@ class _OrderEditorState extends State<OrderEditor>{
    IconButton.outlined(tooltip:tr(context,'Decrease quantity'),icon:const Icon(Icons.remove),onPressed:parseOrderQuantity(quantity.text)==1?null:()=>adjustQuantity(-1)),
    IconButton.outlined(tooltip:tr(context,'Increase quantity'),icon:const Icon(Icons.add),onPressed:parseOrderQuantity(quantity.text)==1000?null:()=>adjustQuantity(1)),
  ]),
+ if(widget.localOrder&&record!=null&&(parseOrderQuantity(quantity.text)??1)>1)...[
+ const Tr('Cards follow the first until edited.'),
+ PieceStrip(order:cardData,onTap:editPiece)],
  Card(color:Theme.of(context).colorScheme.surfaceContainerLow,child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
  Row(children:[Icon(Icons.event_available_outlined,color:Theme.of(context).colorScheme.primary),const SizedBox(width:8),const Expanded(child:Tr('Collection date')),Text(orderDate(due),textDirection:TextDirection.ltr,style:Theme.of(context).textTheme.titleMedium)]),
  const SizedBox(height:8),dateOptions(),
@@ -254,6 +303,8 @@ class _OrderEditorState extends State<OrderEditor>{
  pair('Due',orderDate(due)),if(selectedEmployee!=null)pair('Employee',orderValue(selectedEmployee,'name')),
  pair('Fabric provider',tr(context,fabric)),if(colour.text.trim().isNotEmpty)pair('Fabric colour',colour.text.trim()),
  ]),
+ if(widget.localOrder&&record!=null&&pieceCount(cardData)>1)
+   PieceStrip(order:cardData,onTap:editPiece),
  section(Icons.straighten,'Measurements',[
  pair('Measurements',record==null?tr(context,'No measurements'):tr(context,'Measurements attached')),
  if(record!=null)Wrap(spacing:8,runSpacing:8,children:[for(final e in (record['values'] as Map? ?? {}).entries)Chip(label:Text('${measurementLabel(lang,e.key.toString())}: ${e.value}'))]),

@@ -72,6 +72,12 @@ class OfflineWelcome extends StatelessWidget {
                                               icon: const Icon(Icons.restore),
                                               label:
                                                   const Tr('Restore backup')),
+                                          TextButton.icon(
+                                              onPressed: () => entry
+                                                  .open(context, setup: true),
+                                              icon: const Icon(
+                                                  Icons.lock_outline),
+                                              label: const Tr('Shop password')),
                                         ]))
                               ])))))),
       const Padding(
@@ -84,7 +90,8 @@ class OfflineWelcome extends StatelessWidget {
 class LocalEntry extends StatelessWidget {
   final Directory? directory;
   const LocalEntry({super.key, this.directory});
-  Future<void> open(BuildContext context, {bool recover = false}) async {
+  Future<void> open(BuildContext context,
+      {bool recover = false, bool setup = false}) async {
     LocalShop? store;
     try {
       final folder = Platform.environment['LOCALAPPDATA'];
@@ -94,6 +101,15 @@ class LocalEntry extends StatelessWidget {
           Directory(
               '$folder/Dot Academy/${offlineEdition ? 'Dot Tailor Offline' : 'Dot Tailor'}');
       dir.createSync(recursive: true);
+      if (offlineEdition || setup) {
+        if (!await ShopLock(dir).prompt(context, setup: setup) ||
+            !context.mounted) return;
+        if (setup) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Tr('Password saved')));
+          return;
+        }
+      }
       final db = store = LocalShop('${dir.path}/shop.sqlite');
       if (recover) {
         final route =

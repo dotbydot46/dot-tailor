@@ -2,6 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Ongoing':['روان کارونه','کارهای جاری'],
+ 'Completed jobs':['بشپړ شوي کارونه','کارهای تکمیل‌شده'],
+ 'No jobs yet':['تر اوسه کار نشته','هنوز کاری نیست'],
+ 'Card':['کارت','کارت'],
+ 'Cards follow the first until edited.':['تر بدلون پورې ټول کارتونه د لومړي کارت په څېر دي.','تا زمان ویرایش، هر کارت مانند کارت اول است.'],
+ 'Measurements and design':['اندازې او ډیزاین','اندازه‌ها و طرح'],
+ 'Shop password':['د دوکان پټنوم','رمز دکان'],
+ 'Unlock shop':['دوکان پرانیزئ','باز کردن دکان'],
+ 'New password (10+ characters)':['نوی پټنوم (لږ تر لږه ۱۰ توري)','رمز تازه (حداقل ۱۰ نویسه)'],
+ 'Password saved':['پټنوم خوندي شو','رمز ذخیره شد'],
+ 'Keep this password safe. It only locks this PC and cannot be recovered.':['پټنوم خوندي وساتئ. یوازې په دې کمپیوټر کې دوکان بندوي او بېرته نه ترلاسه کېږي.','رمز را محفوظ نگه دارید. فقط دکان این کمپیوتر را قفل می‌کند و قابل بازیابی نیست.'],
+ 'Check your password and try again.':['پټنوم وګورئ او بیا هڅه وکړئ.','رمز را بررسی کنید و دوباره کوشش کنید.'],
+ 'Use 10 or more characters and match both passwords.':['لږ تر لږه ۱۰ توري وکاروئ او دواړه پټنومونه یو شان ولیکئ.','حداقل ۱۰ نویسه وارد کنید و هر دو رمز را یکسان بنویسید.'],
  'Duplicate order':['ورته نوی فرمایش','کاپی سفارش'],
  'Fabric colour':['د ټوکر رنګ','رنگ تکه'],
  'Adjust copied measurements':['کاپي شوې اندازې بدلې کړئ','تغییر اندازه‌های کاپی‌شده'],

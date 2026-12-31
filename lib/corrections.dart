@@ -9,7 +9,9 @@ RowData correctionVersion(RowData o, RowData j, num paid) => {
         'employee_id',
         'snapshot',
         'notes',
-        'garment'
+        'garment',
+        if (o.containsKey('pieces')) 'pieces',
+        if (o.containsKey('colour')) 'colour',
       ])
         k: o[k],
       'worker_due': j['due_date'],

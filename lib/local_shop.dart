@@ -328,6 +328,7 @@ class LocalShop {
           'due_date': p['d'],
           'price': p['p'],
           'fabric': p['f'],
+          if (!hybrid && p['pieces'] is Map) 'pieces': p['pieces'],
           if (!hybrid && p['colour'] != null) 'colour': p['colour'],
           'notes': p['n'],
           'employee_id': p['e'],
@@ -402,7 +403,9 @@ class LocalShop {
                 'employee_id',
                 'snapshot',
                 'notes',
-                'garment'
+                'garment',
+                if(o.containsKey('pieces')) 'pieces',
+                if(o.containsKey('colour')) 'colour',
               ])
                 k: o[k],
               'worker_due': j['due_date'],
@@ -465,6 +468,11 @@ class LocalShop {
             o['notes'] = fit['notes'];
           }
           if (o['snapshot'] == null) throw StateError('Measurements required');
+          // Replace the map so the correction history keeps the original cards.
+          if (o['pieces'] is Map && qty < o['quantity']) {
+            o['pieces'] = Map<String, dynamic>.from(o['pieces'])
+              ..removeWhere((index, _) => int.parse(index) >= qty);
+          }
           o.addAll({'quantity': qty, 'price': price, 'due_date': due});
         } else {
           throw StateError('Invalid correction');

@@ -7,6 +7,8 @@ import 'package:app_links/app_links.dart';
 import 'brand_logo.dart';
 import 'login_visual.dart';
 import 'local_shop.dart';
+import 'shop_lock.dart';
+import 'pieces.dart';
 import 'shop_backup.dart';
 import 'measurement_studio.dart';
 import 'garment_preferences.dart';
@@ -28,6 +30,7 @@ part 'local_entry.dart';
 part 'desktop_monitor.dart';
 part 'hybrid.dart';
 part 'desktop.dart';
+part 'worker_cards.dart';
 part 'corrections.dart';
 part 'payments.dart';
 part 'print_sheets.dart';
@@ -561,7 +564,7 @@ class _TailorSettingsState extends State<TailorSettings>{
    if(!offlineEdition)heading('Account'),
    Card(child:Column(children:[ListTile(leading:const Icon(Icons.swap_horiz),title:const Tr(offlineEdition?'Close shop':'Switch shop'),onTap:saving?null:()=>Navigator.pop(context,'switch')),if(!widget.local)ListTile(leading:const Icon(Icons.logout),title:const Tr('Sign out'),onTap:saving?null:logout)])),
    heading('About Dot Tailor'),
-   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} ${offlineEdition?'0.8.9':'0.8.7-pilot'}'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
+   Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[const DotTailorLogo(),const SizedBox(height:12),const DotAcademyFooter(),const SizedBox(height:6),Text('${tr(context,'Version')} ${offlineEdition?'0.8.10':'0.8.7-pilot'}'),Tr(widget.local?_localNotice:widget.backup!=null?'Offline access enabled':'Your records are stored online.')]))),
   ]));
  }
 }
@@ -938,6 +941,7 @@ class _WorkspaceState extends State<Workspace>{
        for(final o in list.reversed)orderTile(o),
      ]);
    }
+   if(tab==3&&desk&&employees.isNotEmpty)return workerGrid();
    if(tab==3){
      return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
        heading('Team','Manage your employees and assigned work'),
