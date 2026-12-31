@@ -212,6 +212,19 @@ void main() {
       expect(find.textContaining('Demo'), findsWidgets);
       expect(t.takeException(), isNull);
       expect(find.text('Pending sync'), findsOneWidget);
+      if (Platform.isWindows) {
+        // The startup backup runs in an isolate outside the widget clock.
+        // Wait for the verified file before teardown removes its directory.
+        await t.runAsync(() async {
+          final backup = ShopBackup(db);
+          final timer = Stopwatch()..start();
+          while (backup.files.isEmpty && timer.elapsed < const Duration(seconds: 15)) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+          expect(backup.files, isNotEmpty);
+        });
+        await t.pump();
+      }
       await t.pumpWidget(const SizedBox());
     } finally {
       debugDefaultTargetPlatformOverride = null;
