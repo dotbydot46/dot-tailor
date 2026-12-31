@@ -47,6 +47,14 @@ jobs:
         shell: pwsh
         run: |
           $installer = (Get-ChildItem build/installer/*.exe | Select-Object -First 1).FullName
+          $profileDir = "$env:LOCALAPPDATA/Dot Academy/Dot Tailor P01"
+          $oldApp = "$env:LOCALAPPDATA/Programs/Dot Tailor P01/data/app.so"
+          $oldHash = (Get-FileHash $oldApp).Hash
+          $lock = [IO.File]::Open("$profileDir/shop.sqlite",'Open','ReadWrite','None')
+          try {
+            $blocked = Start-Process -FilePath $installer -WindowStyle Hidden -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            if ($blocked.ExitCode -eq 0 -or (Get-FileHash $oldApp).Hash -ne $oldHash) {throw 'Locked database guard failed'}
+          } finally { $lock.Dispose() }
           $install = Start-Process -FilePath $installer -WindowStyle Hidden -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($install.ExitCode -ne 0) {throw "Installer failed $($install.ExitCode)"}
           foreach ($item in (Import-Clixml "$env:RUNNER_TEMP/before.xml")) {
@@ -54,6 +62,16 @@ jobs:
           }
           dart scripts/upgrade_fixture.dart verify
           if ($LASTEXITCODE -ne 0) {throw 'Upgrade mismatch'}
+          if ((Get-FileHash $oldApp).Hash -eq $oldHash) {throw 'Old app still installed'}
+          $env:P01_CHECK = 'change'
+          flutter test --no-pub --dart-define=DOT_LOCAL_ONLY=true --dart-define=DOT_FIXED_PILOT=true test/update_test.dart --plain-name 'Installed profile'
+          if ($LASTEXITCODE -ne 0) {throw 'Initial migration and password change failed'}
+          $hash = (Get-FileHash "$profileDir/pilot.account").Hash
+          $again = Start-Process -FilePath $installer -WindowStyle Hidden -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($again.ExitCode -ne 0 -or (Get-FileHash "$profileDir/pilot.account").Hash -ne $hash) {throw 'Login file changed on reinstall'}
+          $env:P01_CHECK = 'reopen'
+          flutter test --no-pub --dart-define=DOT_LOCAL_ONLY=true --dart-define=DOT_FIXED_PILOT=true test/update_test.dart --plain-name 'Installed profile'
+          if ($LASTEXITCODE -ne 0) {throw 'New password did not persist'}
           $exe = Join-Path $env:LOCALAPPDATA 'Programs/Dot Tailor P01/dot_tailor.exe'
           $app = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -PassThru
           try {

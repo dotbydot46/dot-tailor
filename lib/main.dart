@@ -559,6 +559,13 @@ class _TailorSettingsState extends State<TailorSettings>{
    heading('Appearance'),
    ValueListenableBuilder<ThemeMode>(valueListenable:appTheme,builder:(context,mode,_)=>Card(child:Column(children:[for(final item in const [(ThemeMode.system,'System default',Icons.brightness_auto),(ThemeMode.light,'Light',Icons.light_mode_outlined),(ThemeMode.dark,'Dark',Icons.dark_mode_outlined)])ListTile(key:ValueKey('theme:${item.$1.name}'),leading:Icon(item.$3),title:Tr(item.$2),trailing:Icon(mode==item.$1?Icons.check_circle:Icons.radio_button_unchecked,color:mode==item.$1?Theme.of(context).colorScheme.primary:null),onTap:()=>setAppTheme(item.$1))]))),
    const Padding(padding:EdgeInsets.all(8),child:Tr('Settings saved on this device')),
+   if(fixedPilot && widget.backup!=null)Card(child:ListTile(
+     leading:const Icon(Icons.password),title:const Tr('Change shop password'),
+     onTap:saving?null:()async{
+       final lock=ShopLock(File(widget.backup!.db.path).parent);
+       final changed=await lock.prompt(context,setup:true);
+       if(changed && mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Tr('Password saved')));
+     })),
    if(widget.backup!=null)Card(child:ListTile(leading:const Icon(Icons.shield_outlined),title:const Tr(fixedPilot?'Updates & Backup':'Backup & recovery'),subtitle:const Tr(fixedPilot?'Check for updates':'Encrypted local backups'),trailing:const Icon(Icons.arrow_forward_ios,size:16),onTap:saving?null:()async{
      final restored=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>BackupPage(widget.backup!)));
      if(restored==true&&context.mounted)Navigator.pop(context,'switch');

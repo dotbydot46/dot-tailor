@@ -456,7 +456,7 @@ class _BackupPageState extends State<BackupPage> {
                                 leading: const Icon(Icons.lock_outline),
                                 title: Text(stamp(f.lastModifiedSync()),
                                     textDirection: TextDirection.ltr),
-                                subtitle: Tr(f.path.endsWith('auto.dtbackup')
+                                subtitle: Tr(f.path.endsWith('-upgrade.dtbackup') ? 'Before update' : f.path.endsWith('auto.dtbackup')
                                     ? 'Automatic'
                                     : f.path.endsWith('safety.dtbackup')
                                         ? 'Safety copy'

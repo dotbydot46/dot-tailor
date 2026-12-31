@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const translations = <String,List<String>>{
+ 'Before update':['له تازه کولو مخکې','پیش از به‌روزرسانی'],
  'Back up and open download':["بیک‌اپ واخلئ او د ډاونلوډ پاڼه پرانیزئ","پشتیبان‌گیری و باز کردن صفحهٔ دانلود"],
  'Install over the current version using the same Windows account.':["د وینډوز په همدې حساب کې نوې نسخه پر پخوانۍ نصب کړئ.","با همین حساب ویندوز نسخهٔ جدید را روی نسخهٔ فعلی نصب کنید."],
  'Update stopped. Check backup and browser.':["تازه کول ودرېدل. بیک‌اپ او براوزر وګورئ.","به‌روزرسانی متوقف شد. نسخهٔ پشتیبان و مرورگر را بررسی کنید."],
  'Cannot check for updates. Try again online.':["انټرنېټ وګورئ او بیا هڅه وکړئ.","اتصال اینترنت را بررسی و دوباره تلاش کنید."],
- 'Backup verified. Close Dot Tailor before installing.':["بیک‌اپ تایید شو. له نصب مخکې ډاټ ټېلر بند کړئ.","نسخهٔ پشتیبان تأیید شد. قبل از نصب برنامه را ببندید."],
+ 'Backup verified. Close Dot Tailor before installing.':["بیک‌اپ تایید شو. له نصب مخکې Dot Tailor بند کړئ.","نسخهٔ پشتیبان تأیید شد. قبل از نصب Dot Tailor را ببندید."],
  'Update available':["نوې نسخه شته","نسخهٔ جدید موجود است"],
  'No newer build found':["نوې نسخه ونه موندل شوه","نسخهٔ جدیدی پیدا نشد"],
  'Check for updates':["نوې نسخه وګورئ","بررسی نسخهٔ جدید"],

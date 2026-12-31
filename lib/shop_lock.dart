@@ -27,7 +27,7 @@ class ShopLock {
     } else if (File('${file.parent.path}/shop.sqlite').existsSync()) {
       return false;
     }
-    identity = Pilot.authenticate(code, password);
+    identity = saved ? await _authenticate(code, password) : Pilot.authenticate(code, password);
     if (identity == null) return false;
     if (!saved) {
       account.createSync(exclusive: true);
@@ -35,6 +35,46 @@ class ShopLock {
     }
     return true;
   }
+  Future<Pilot?> _authenticate(String record, String password) async {
+    if (!record.startsWith('p2.')) return Pilot.authenticate(record, password);
+    final fields = record.split('.');
+    if (fields.length != 3) return null;
+    final bytes = base64Url.decode(fields.last);
+    if (bytes.length != 48) return null;
+    final profile = fields[1];
+    final key = await compute(deriveLockKey,
+        ('$profile:$password', bytes.sublist(0,16)));
+    var diff = 0;
+    for (var i = 0; i < 32; i++) {
+      diff |= key[i] ^ bytes[i + 16];
+    }
+    return diff == 0 ? Pilot.fromProfile(profile) : null;
+  }
+
+  Future<void> changePilotPassword(String previous, String next) async {
+    final account = Pilot.account(file.parent);
+    if (!account.existsSync() || next.trim().length < 10 ||
+        next.trim() != next || next == previous) throw const FormatException();
+    final old = account.readAsStringSync();
+    if (await _authenticate(old, previous) == null) throw const FormatException();
+    final profile = old.startsWith('p2.') ? old.split('.')[1] : old.split('.').first;
+    final rng = Random.secure();
+    final salt = Uint8List.fromList(List.generate(16, (_) => rng.nextInt(256)));
+    final key = await compute(deriveLockKey, ('$profile:$next', salt));
+    final updated = 'p2.$profile.${base64UrlEncode([...salt,...key])}';
+    final tmp = File('${account.path}.${rng.nextInt(1<<30)}.tmp');
+    tmp.createSync(exclusive:true);
+    try {
+      tmp.writeAsStringSync(updated, flush:true);
+      if (tmp.readAsStringSync() != updated || account.readAsStringSync() != old) {
+        throw const FormatException();
+      }
+      tmp.renameSync(account.path);
+    } finally {
+      if (tmp.existsSync()) tmp.deleteSync();
+    }
+  }
+
   Future<bool> verify(String password) async {
     final record = file.readAsBytesSync();
     if (record.length != 48) return false;
@@ -48,7 +88,10 @@ class ShopLock {
   }
 
   Future<void> set(String password, {String? previous}) async {
-    if (fixedPilot) throw StateError('Fixed account');
+    if (fixedPilot) {
+      await changePilotPassword(previous ?? '', password);
+      return;
+    }
     if (password.trim().length < 10) throw const FormatException();
     final old = enabled ? file.readAsBytesSync() : null;
     if (old != null && (previous == null || !await verify(previous)))
@@ -69,7 +112,7 @@ class ShopLock {
   }
 
   Future<bool> prompt(BuildContext context, {bool setup = false}) async {
-    if (fixedPilot && setup) return false;
+    if (fixedPilot && setup && !Pilot.account(file.parent).existsSync()) return false;
     if (!enabled && !setup) return true;
     return await showDialog<bool>(
             context: context,

@@ -27,6 +27,10 @@ class Pilot {
       diff |= digest[i] ^ expected[i];
     }
     if (diff != 0) return null;
+    return fromProfile(code);
+  }
+
+  static Pilot fromProfile(String code) {
     final data = jsonDecode(utf8.decode(base64Url.decode(code))) as List;
     return Pilot._(data[0] as String, data[1] as String);
   }

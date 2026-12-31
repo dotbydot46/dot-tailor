@@ -18,6 +18,8 @@ class _OfflineWelcomeState extends State<OfflineWelcome> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final entry = LocalEntry(directory: widget.directory);
+    final canChange = !fixedPilot || (entry.shopDirectory != null &&
+        Pilot.account(entry.shopDirectory!).existsSync());
     final protected =
         entry.shopDirectory != null && ShopLock(entry.shopDirectory!).enabled;
     Future<void> open({bool recover = false, bool setup = false}) async {
@@ -125,8 +127,8 @@ class _OfflineWelcomeState extends State<OfflineWelcome> {
                                               label: Tr(protected
                                                   ? 'Unlock shop'
                                                   : 'Open local shop')),
-                                          if (!fixedPilot) const SizedBox(height: 10),
-                                          if (!fixedPilot) OutlinedButton.icon(
+                                          if (canChange) const SizedBox(height: 10),
+                                          if (canChange) OutlinedButton.icon(
                                               onPressed: opening
                                                   ? null
                                                   : () => open(setup: true),
